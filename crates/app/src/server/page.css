@@ -37,6 +37,9 @@ form { display: flex; gap: 8px; }
 .ok { color: var(--ok); }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin: 12px 0; }
 .best.first { background: var(--blue-soft); border-color: var(--blue); }
+.best .row .grow { min-width: 0; }
+.best .row { flex-wrap: nowrap; justify-content: space-between; }
+.best button { border: 0; background: none; color: var(--blue); padding: 4px 0; white-space: nowrap; font-size: 14px; }
 .sentence { margin: 0 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .best.first .sentence { font-size: 20px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
@@ -58,7 +61,6 @@ progress { width: 160px; accent-color: var(--blue); }
   nav p { display: none; }
   nav .language { margin: 0 0 0 auto; }
   main { padding: 16px; }
-  form { flex-direction: column; }
 }
 
 /* the Analytics page */
@@ -99,3 +101,20 @@ span.bad, .dot.bad { background: var(--bad); }
 .plot b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: normal; }
 .under { display: flex; justify-content: space-between; margin-top: 2px; }
 .empty { text-align: center; padding: 40px 16px; }
+
+/* phones: the menu is one short line under the name, and a sentence card is only as tall as its words */
+@media (max-width: 700px) {
+  nav { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 2px 0; padding: 8px 6px 4px; }
+  .brand { grid-column: 1 / 5; grid-row: 1; font-size: 17px; }
+  nav .language { grid-column: 5; grid-row: 1; margin: 0; justify-self: end; font-size: 13px; padding: 2px 8px; }
+  nav button { font-size: 14px; padding: 7px 8px; justify-content: center; }
+  nav .count { display: none; }
+  main { padding: 12px; }
+  #search h1 { display: none; }
+  #query { font-size: 16px; padding: 10px 12px; }
+  .filters { margin-top: 8px; font-size: 14px; gap: 8px; }
+  #status { margin: 6px 0; font-size: 14px; }
+  .card { padding: 12px; margin: 8px 0; border-radius: 12px; }
+  .best.first .sentence { font-size: 18px; }
+  .sentence { margin-bottom: 4px; }
+}
