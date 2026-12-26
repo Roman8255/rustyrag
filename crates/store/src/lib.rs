@@ -58,6 +58,8 @@ PRAGMA user_version = 1;
 
 /// How many search vectors are kept.
 const KEPT_QUERIES: i64 = 500;
+/// A passage this short is read whole.
+const SHORT: usize = 400;
 
 pub struct Store {
     db: Connection,
@@ -320,28 +322,13 @@ impl Store {
     /// Up to `limit` passages `(chunk_id, text)` that still lack a vector of `model`.
     pub fn missing_vectors(&self, model: &str, limit: usize) -> Result<Vec<(i64, Vec<String>)>> {
         let mut q = self.db.prepare_cached(
-            "SELECT c.id, (SELECT f.text FROM chunks f WHERE f.doc = c.doc ORDER BY f.ord LIMIT 1), c.text FROM chunks c
-             WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id)
-             ORDER BY c.id LIMIT ?2",
+            "SELECT c.id, c.text FROM chunks c WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id) ORDER BY c.id LIMIT ?2",
         )?;
         let rows = q.query_map(
             params![model, i64::try_from(limit).unwrap_or(i64::MAX)],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    pieces(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?),
-                ))
-            },
+            |r| Ok((r.get(0)?, pieces(&r.get::<_, String>(1)?))),
         )?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// The opening passage of a document, for [`titled`].
-    pub fn opening(&self, doc: i64) -> Result<String> {
-        let mut q = self
-            .db
-            .prepare_cached("SELECT text FROM chunks WHERE doc = ?1 ORDER BY ord LIMIT 1")?;
-        Ok(q.query_row(params![doc], |r| r.get(0))?)
     }
 
     /// Vectors of passages that were removed meanwhile are passed over.
@@ -367,6 +354,47 @@ impl Store {
         tx.execute("DELETE FROM queries WHERE model = ?1", [model])?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// The part of a passage closest to the question, with `around` sentences on each side: what a
+    /// slow model should read when it cannot read everything. A short passage comes whole, so that a
+    /// line of an invoice is never read without the lines that say whose it is.
+    pub fn best_window(
+        &self,
+        chunk: i64,
+        model: &str,
+        query: &[f32],
+        around: usize,
+    ) -> Result<Option<String>> {
+        let found = self
+            .db
+            .query_row("SELECT c.text, v.vec FROM chunks c JOIN vectors v ON v.chunk = c.id WHERE c.id = ?1 AND v.model = ?2", params![chunk, model], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })
+            .optional()?;
+        let Some((text, blob)) = found else {
+            return Ok(None);
+        };
+        if text.chars().count() <= SHORT {
+            return Ok(Some(text));
+        }
+        let parts = windows(&text, PIECE);
+        let scores = blob.chunks_exact(query.len().max(1) * 4).map(|v| {
+            v.as_chunks::<4>()
+                .0
+                .iter()
+                .zip(query)
+                .map(|(b, q)| f32::from_le_bytes(*b) * q)
+                .sum::<f32>()
+        });
+        // the parts come first, in order; the whole passage follows them
+        let best = scores
+            .take(parts.len())
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|b| b.0);
+        Ok(best
+            .map(|i| parts[i.saturating_sub(around)..(i + around + 1).min(parts.len())].join(" ")))
     }
 
     /// The vector of a search made before, so the model need not work it out again.
@@ -481,23 +509,12 @@ fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
     Ok(())
 }
 
-/// The first line of a document, when it is short enough to be its heading.
-fn heading(opening: &str) -> Option<&str> {
-    let line = opening.lines().map(str::trim).find(|l| !l.is_empty())?;
-    (line.chars().count() <= 90).then_some(line)
-}
-
 /// Longest piece of a passage that gets a vector of its own, in characters.
 const PIECE: usize = 120;
 
-/// What is embedded for one passage: every few sentences on their own, so that one sentence among
-/// unrelated ones is still found, and the whole passage, for questions about what it is as a whole.
-pub fn pieces(opening: &str, text: &str) -> Vec<String> {
-    let limit = std::env::var("RUSTYRAG_PIECE")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(PIECE);
-    let heading = std::env::var("RUSTYRAG_HEADING").is_ok_and(|v| v == "1");
+/// A passage cut at sentence and line ends into parts of at most `limit` characters (a single
+/// longer sentence stays whole).
+pub fn windows(text: &str, limit: usize) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
     let mut part = String::new();
     for sentence in text.split_inclusive(['\n', '.', '!', '?']) {
@@ -510,30 +527,16 @@ pub fn pieces(opening: &str, text: &str) -> Vec<String> {
     if !part.trim().is_empty() {
         parts.push(part.trim().to_string());
     }
-    if parts.len() > 1 {
-        parts.push(text.to_string());
-    }
-    if parts.is_empty() {
+    parts
+}
+
+/// What is embedded for one passage: every few sentences on their own, so that one sentence among
+/// unrelated ones is still found, and the whole passage, for questions about what it is as a whole.
+/// Only the content counts: no file name and no heading.
+pub fn pieces(text: &str) -> Vec<String> {
+    let mut parts = windows(text, PIECE);
+    if parts.len() != 1 {
         parts.push(text.to_string());
     }
     parts
-        .iter()
-        .map(|p| {
-            if heading {
-                titled(opening, p)
-            } else {
-                p.clone()
-            }
-        })
-        .collect()
-}
-
-/// A passage as the models read it: under the heading of its document, which says what the passage is
-/// about when the passage itself does not (the third page of notes on Mars need not mention Mars).
-/// The heading comes from the text, never from the file name: people call files anything.
-pub fn titled(opening: &str, text: &str) -> String {
-    match heading(opening) {
-        Some(h) if !text.trim_start().starts_with(h) => format!("{h}\n{text}"),
-        _ => text.to_string(),
-    }
 }

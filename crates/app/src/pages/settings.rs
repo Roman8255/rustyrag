@@ -6,7 +6,7 @@ use rustyrag_core::{ModelKind, Settings};
 use rustyrag_engine::{Cmd, View};
 
 const RESULTS: [usize; 4] = [5, 8, 12, 20];
-const THOROUGH: [usize; 3] = [20, 40, 80];
+const THOROUGH: [usize; 3] = [40, 80, 120];
 
 pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let p = pal(ui);

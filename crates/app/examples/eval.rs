@@ -148,6 +148,8 @@ fn main() -> anyhow::Result<()> {
         ),
         ("m3 + words", vec![M3], true, false),
         ("m3 + words + sorting", vec![M3], true, true),
+        ("small + m3 + words", vec![SMALL, M3], true, false),
+        ("small + m3 + words + sorting", vec![SMALL, M3], true, true),
     ];
     let setups: Vec<_> = setups
         .into_iter()
@@ -189,11 +191,11 @@ fn main() -> anyhow::Result<()> {
             v.documents.len(),
             start.elapsed().as_secs_f32()
         );
-        println!("| setup | articles: first / top 5 / in 40 | invoices: first / top 5 / in 40 | buried facts: first / top 5 / in 40 | median ms | slowest ms |\n|---|---|---|---|---|---|");
+        println!("| setup | articles: first / top 5 / in 80 | invoices: first / top 5 / in 80 | buried facts: first / top 5 / in 80 | median ms | slowest ms |\n|---|---|---|---|---|---|");
         for (label, use_models, words, sorting) in &setups {
             settings.rerank = *sorting;
-            // without sorting, 40 are listed to see what a sorting model would get to choose from
-            settings.results = if *sorting { 8 } else { 40 };
+            // without sorting, 80 are listed to see what a sorting model would get to choose from
+            settings.results = if *sorting { 8 } else { 80 };
             e.send(Cmd::Settings(settings.clone()));
             wait(&e, 60, |v| v.settings.rerank == *sorting);
             let mut count = [[0u32; 4]; 3];

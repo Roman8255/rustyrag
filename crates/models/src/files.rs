@@ -106,7 +106,7 @@ pub(crate) static MODELS: &[Model] = &[
         name: "Multilingual E5 Small",
         kind: ModelKind::Search,
         about: "Quick and light search by meaning in Slovak and English, a good first choice.",
-        recommended: true,
+        recommended: cfg!(not(feature = "llm")),
         repo: "intfloat/multilingual-e5-small",
         revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3",
         files: &[
@@ -141,7 +141,7 @@ pub(crate) static MODELS: &[Model] = &[
         name: "BGE-M3",
         kind: ModelKind::Search,
         about: "Another search model that looks at meaning in its own way, worth trying next to the others.",
-        recommended: false,
+        recommended: true,
         repo: "gpustack/bge-m3-GGUF",
         revision: "2d48f1737679ad900d5c26c5aad5410e9c70fdca",
         files: &[checked("bge-m3-Q8_0.gguf", 634_553_760, "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167")],

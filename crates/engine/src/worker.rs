@@ -18,7 +18,11 @@ pub(crate) enum Msg {
 const BATCH: usize = 16;
 
 /// Passages the sorting model reads between two looks at the progress bar.
-const SORT_STEP: usize = 4;
+const SORT_STEP: usize = 8;
+/// How many of the best passages the sorting model reads a second time, with more around.
+const SECOND_LOOK: usize = 24;
+/// The say of the first pass in the final order, next to the sorting model's 1.
+const FIRST_PASS: f32 = 0.5;
 
 /// How long a search may take up to the end of sorting. What the sorting model has not read by
 /// then keeps its place from the first pass, so a slow computer gets an answer just as soon.
@@ -718,7 +722,12 @@ impl Worker {
         let wanted = self.settings.results;
         // the sorting model picks from a wider field than what is shown
         let field = if sorter.is_some() {
-            wanted.max(self.settings.candidates)
+            wanted.max(
+                std::env::var("RUSTYRAG_CAND")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(self.settings.candidates),
+            )
         } else {
             wanted
         };
@@ -735,6 +744,7 @@ impl Worker {
             if let Err(e) = self.sort(
                 &id,
                 &query,
+                &vectors,
                 &mut hits,
                 (parts - 4.0) / parts,
                 started + SEARCH_BUDGET,
@@ -806,6 +816,7 @@ impl Worker {
         &mut self,
         id: &str,
         question: &str,
+        vectors: &[(String, Vec<f32>)],
         hits: &mut Vec<Hit>,
         from: f32,
         deadline: Instant,
@@ -817,57 +828,134 @@ impl Worker {
             self.step("Starting the model", String::new(), from);
             self.reranker = Some((id.into(), self.models.load_reranker(id)?));
         }
-        let texts: Vec<String> = hits
+        // the model reads the closest sentence of every passage first: one buried among unrelated
+        // ones counts there as it should
+        let narrow: Vec<Vec<String>> = hits
             .iter()
-            .map(|h| {
-                rustyrag_store::titled(&self.store.opening(h.doc_id).unwrap_or_default(), &h.text)
+            .map(|h| self.close_parts(h, vectors, 0))
+            .collect();
+        let all = narrow.len();
+        let mut scores = self.score(question, &narrow, deadline, from, all)?;
+        anyhow::ensure!(!scores.is_empty(), "the model scored nothing");
+        // then the best of them again with the sentences around, which say what it is about
+        let mut order: Vec<usize> = (0..scores.len()).collect();
+        order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
+        // a short passage was read whole already
+        let (order, wide): (Vec<usize>, Vec<Vec<String>>) = order
+            .into_iter()
+            .map(|i| (i, self.close_parts(&hits[i], vectors, 1)))
+            .filter(|(i, parts)| *parts != narrow[*i])
+            .take(SECOND_LOOK)
+            .unzip();
+        for (&i, again) in order
+            .iter()
+            .zip(self.score(question, &wide, deadline, from, all)?)
+        {
+            scores[i] = scores[i].max(again);
+        }
+        let rest = hits.split_off(scores.len());
+        let mut scored: Vec<(f32, usize, Hit)> = scores
+            .into_iter()
+            .zip(hits.drain(..))
+            .enumerate()
+            .map(|(at, (s, h))| (s, at, h))
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // the place from the first pass keeps some say, against a sorting model that is sure and wrong
+        let mut mixed: Vec<(f32, (f32, usize, Hit))> = scored
+            .into_iter()
+            .enumerate()
+            .map(|(now, one)| {
+                (
+                    1.0 / (10.0 + now as f32) + FIRST_PASS / (10.0 + one.1 as f32),
+                    one,
+                )
             })
             .collect();
-        // a few at a time, so the person sees it move
-        let mut scores = Vec::with_capacity(texts.len());
-        let mut last = Duration::ZERO;
-        for part in texts.chunks(SORT_STEP) {
-            // only what still fits, going by how long the last few took
-            if !scores.is_empty() && Instant::now() + last > deadline {
-                break;
-            }
-            let detail = format!("{} / {}", scores.len() + part.len(), texts.len());
-            self.step(
-                "Reading the best finds again",
-                detail,
-                from + (1.0 - from) * scores.len() as f32 / texts.len() as f32,
-            );
-            let Some((_, model)) = self.reranker.as_mut() else {
-                return Ok(());
-            };
-            let begun = Instant::now();
-            scores.extend(model.scores(question, part)?);
-            last = begun.elapsed();
-            // the sorting model reads the question again with every passage
-            let read = counted(
-                part.iter()
-                    .map(|p| model.pair_tokens(question, p))
-                    .sum::<anyhow::Result<u64>>(),
-            )
-            .unwrap_or(0);
-            self.meter.sorted = true;
-            self.tally(Counter::Sorting, read);
-        }
-        anyhow::ensure!(
-            !scores.is_empty() && scores.len() <= hits.len(),
-            "the model scored {} of {} passages",
-            scores.len(),
-            hits.len()
-        );
-        let rest = hits.split_off(scores.len());
-        let mut scored: Vec<(f32, Hit)> = scores.into_iter().zip(hits.drain(..)).collect();
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-        hits.extend(scored.into_iter().map(|(score, mut h)| {
+        mixed.sort_by(|a, b| b.0.total_cmp(&a.0));
+        hits.extend(mixed.into_iter().map(|(_, (score, _, mut h))| {
             h.score = score;
             h
         }));
         hits.extend(rest);
         Ok(())
+    }
+
+    /// What the sorting model reads of one passage: the part closest to the question for each
+    /// search model, or all of it when there is none to go by.
+    fn close_parts(&self, hit: &Hit, vectors: &[(String, Vec<f32>)], around: usize) -> Vec<String> {
+        let mut parts: Vec<String> = vectors
+            .iter()
+            .filter_map(|(m, v)| {
+                self.store
+                    .best_window(hit.chunk_id, m, v, around)
+                    .ok()
+                    .flatten()
+            })
+            .collect();
+        parts.dedup();
+        if parts.is_empty() {
+            parts.push(hit.text.clone());
+        }
+        parts
+    }
+
+    /// Scores for as many of `texts` as there is time for, in order; the best part of each counts.
+    fn score(
+        &mut self,
+        question: &str,
+        texts: &[Vec<String>],
+        deadline: Instant,
+        from: f32,
+        of: usize,
+    ) -> anyhow::Result<Vec<f32>> {
+        let mut scores: Vec<f32> = Vec::with_capacity(texts.len());
+        let mut last = Duration::ZERO;
+        while scores.len() < texts.len() {
+            // only what still fits, going by how long the last few took
+            if Instant::now() + last > deadline && !scores.is_empty() {
+                break;
+            }
+            let done = scores.len();
+            let (mut to, mut parts) = (done, Vec::new());
+            while to < texts.len() && parts.len() < SORT_STEP {
+                parts.extend(texts[to].iter().cloned());
+                to += 1;
+            }
+            let detail = format!("{} / {of}", to.min(of));
+            self.step(
+                "Reading the best finds again",
+                detail,
+                from + (1.0 - from) * done as f32 / texts.len() as f32,
+            );
+            let Some((_, model)) = self.reranker.as_mut() else {
+                break;
+            };
+            let begun = Instant::now();
+            let found = model.scores(question, &parts)?;
+            last = begun.elapsed();
+            anyhow::ensure!(
+                found.len() == parts.len(),
+                "the model scored {} of {} texts",
+                found.len(),
+                parts.len()
+            );
+            // the sorting model reads the question again with every text
+            let read = counted(
+                parts
+                    .iter()
+                    .map(|p| model.pair_tokens(question, p))
+                    .sum::<anyhow::Result<u64>>(),
+            )
+            .unwrap_or(0);
+            let mut found = found.into_iter();
+            for text in &texts[done..to] {
+                scores.push(found.by_ref().take(text.len()).fold(f32::MIN, f32::max));
+            }
+            self.meter.sorted = true;
+            self.tally(Counter::Sorting, read);
+        }
+        Ok(scores)
     }
 
     fn ask(&mut self) {

@@ -28,7 +28,7 @@ impl Default for Settings {
             search_models: Vec::new(),
             answer_model: None,
             rerank: true,
-            candidates: 40,
+            candidates: 80,
             results: 8,
         }
     }
