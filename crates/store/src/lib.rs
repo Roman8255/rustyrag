@@ -1,75 +1,268 @@
 //! The library database: documents, passages, vectors and both kinds of search.
 //! One SQLite file. Several `Store`s may be open on it at once (one per thread).
-use anyhow::Result;
-use rustyrag_core::{Chunk, DocStatus, Document, Hit};
-use std::path::Path;
+mod search;
+mod text;
 
-pub struct Store {}
+use anyhow::{Context, Result};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use rustyrag_core::{Chunk, DocStatus, Document, Hit, Problem};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Raise together with a migration step in [`Store::open`].
+const SCHEMA_VERSION: i64 = 1;
+
+/// How long to wait for another connection that is writing.
+const BUSY: Duration = Duration::from_secs(10);
+
+// AUTOINCREMENT: an id is never used again, so a late `put_vectors` cannot hit a newer passage.
+const SCHEMA: &str = "
+CREATE TABLE documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    hash TEXT NOT NULL UNIQUE,
+    added INTEGER NOT NULL,
+    chunks INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    detail TEXT
+);
+CREATE TABLE chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    ord INTEGER NOT NULL,
+    page INTEGER,
+    label TEXT,
+    text TEXT NOT NULL
+);
+CREATE INDEX chunks_doc ON chunks(doc);
+CREATE TABLE vectors (
+    model TEXT NOT NULL,
+    chunk INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
+    vec BLOB NOT NULL,
+    UNIQUE (model, chunk)
+);
+CREATE INDEX vectors_chunk ON vectors(chunk);
+CREATE VIRTUAL TABLE words USING fts5(
+    name, text, content='', contentless_delete=1, tokenize=\"unicode61 remove_diacritics 2\"
+);
+PRAGMA user_version = 1;
+";
+
+pub struct Store {
+    db: Connection,
+}
 
 impl Store {
     /// Creates the file and tables when missing.
     pub fn open(path: &Path) -> Result<Store> {
-        let _ = path;
-        Ok(Store {})
+        let mut db = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        db.busy_timeout(BUSY)?;
+        // switching to WAL can report "busy" at once, without waiting
+        let mut tries = 0;
+        while let Err(e) = db.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(())) {
+            tries += 1;
+            if tries > 200 || e.sqlite_error_code() != Some(rusqlite::ErrorCode::DatabaseBusy) {
+                return Err(e.into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        anyhow::ensure!(version <= SCHEMA_VERSION, "the library was made by a newer RustyRag");
+        if version == 0 {
+            tx.execute_batch(SCHEMA)?;
+        }
+        tx.commit()?;
+        Ok(Store { db })
+    }
+
+    fn write(&mut self) -> Result<Transaction<'_>> {
+        Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
     /// `hash` identifies the content: a second file with the same one returns the first document and `false`.
     pub fn add_document(&mut self, name: &str, path: &Path, size: u64, hash: &str) -> Result<(i64, bool)> {
-        let _ = (name, path, size, hash);
-        anyhow::bail!("not written yet")
+        let path = path.to_str().context("the file path is not valid text")?;
+        let added = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let tx = self.write()?;
+        let known = tx.query_row("SELECT id FROM documents WHERE hash = ?1", [hash], |r| r.get(0)).optional()?;
+        if let Some(id) = known {
+            return Ok((id, false));
+        }
+        tx.execute(
+            "INSERT INTO documents (name, path, size, hash, added, status) VALUES (?1, ?2, ?3, ?4, ?5, 'waiting')",
+            params![name, path, size as i64, hash, added],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok((id, true))
     }
 
-    /// Replaces the passages (and drops their old vectors).
+    /// Replaces the passages (and drops their old vectors). Does nothing for a removed document.
     pub fn set_chunks(&mut self, doc: i64, chunks: &[Chunk]) -> Result<()> {
-        let _ = (doc, chunks);
-        anyhow::bail!("not written yet")
+        let tx = self.write()?;
+        let name: Option<String> = tx.query_row("SELECT name FROM documents WHERE id = ?1", [doc], |r| r.get(0)).optional()?;
+        let Some(name) = name else { return Ok(()) };
+        delete_chunks(&tx, doc)?;
+        {
+            let mut chunk = tx.prepare("INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+            let mut word = tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
+            for (ord, c) in chunks.iter().enumerate() {
+                let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text])?;
+                word.execute(params![id, name, c.text])?;
+            }
+        }
+        tx.execute(
+            "UPDATE documents SET chunks = ?2, status = 'read', detail = NULL WHERE id = ?1",
+            params![doc, chunks.len() as i64],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Stores what is known about a document. `Indexing`/`Ready` are not stored:
     /// [`Store::documents`] works them out from the vectors.
     pub fn set_status(&mut self, doc: i64, status: &DocStatus) -> Result<()> {
-        let _ = (doc, status);
-        anyhow::bail!("not written yet")
+        let (status, detail) = match status {
+            DocStatus::Waiting => ("waiting", None),
+            DocStatus::Reading => ("reading", None),
+            DocStatus::Failed(Problem::Unsupported) => ("unsupported", None),
+            DocStatus::Failed(Problem::NoText) => ("no_text", None),
+            DocStatus::Failed(Problem::Missing) => ("missing", None),
+            DocStatus::Failed(Problem::Unreadable(why)) => ("unreadable", Some(why)),
+            DocStatus::Indexing { .. } | DocStatus::Ready => return Ok(()),
+        };
+        let tx = self.write()?;
+        tx.execute("UPDATE documents SET status = ?2, detail = ?3 WHERE id = ?1", params![doc, status, detail])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Newest first. A document whose text is stored is `Ready` when every model in `models`
-    /// has a vector for every passage (also when `models` is empty), else `Indexing`.
+    /// has a vector for every passage (also when `models` is empty), else `Indexing`, where
+    /// `total` is the number of passages and `done` how many of them are prepared on average
+    /// over the models.
     pub fn documents(&self, models: &[String]) -> Result<Vec<Document>> {
-        let _ = models;
-        Ok(Vec::new())
+        let mut models: Vec<&String> = models.iter().collect();
+        models.sort();
+        models.dedup();
+        // one snapshot for the list and the counts
+        let tx = self.db.unchecked_transaction()?;
+        let mut done: HashMap<i64, u64> = HashMap::new();
+        {
+            let mut count = tx.prepare_cached(
+                "SELECT c.doc, count(*) FROM vectors v JOIN chunks c ON c.id = v.chunk WHERE v.model = ?1 GROUP BY c.doc",
+            )?;
+            for model in &models {
+                let mut rows = count.query([model])?;
+                while let Some(r) = rows.next()? {
+                    *done.entry(r.get(0)?).or_default() += r.get::<_, i64>(1)? as u64;
+                }
+            }
+        }
+        let mut list = tx.prepare_cached(
+            "SELECT id, name, path, size, added, chunks, status, detail FROM documents ORDER BY added DESC, id DESC",
+        )?;
+        let rows = list.query_map([], |r| {
+            let id: i64 = r.get(0)?;
+            let chunks: u32 = r.get(5)?;
+            let status = match r.get::<_, String>(6)?.as_str() {
+                "waiting" => DocStatus::Waiting,
+                "reading" => DocStatus::Reading,
+                "unsupported" => DocStatus::Failed(Problem::Unsupported),
+                "no_text" => DocStatus::Failed(Problem::NoText),
+                "missing" => DocStatus::Failed(Problem::Missing),
+                "unreadable" => DocStatus::Failed(Problem::Unreadable(r.get::<_, Option<String>>(7)?.unwrap_or_default())),
+                _ => {
+                    let have = done.get(&id).copied().unwrap_or(0);
+                    let n = models.len() as u64;
+                    if have >= n * u64::from(chunks) {
+                        DocStatus::Ready
+                    } else {
+                        DocStatus::Indexing { done: (have / n) as u32, total: chunks }
+                    }
+                }
+            };
+            Ok(Document {
+                id,
+                name: r.get(1)?,
+                path: PathBuf::from(r.get::<_, String>(2)?),
+                size: r.get::<_, i64>(3)? as u64,
+                added: r.get(4)?,
+                chunks,
+                status,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn remove_document(&mut self, doc: i64) -> Result<()> {
-        let _ = doc;
-        anyhow::bail!("not written yet")
+        let tx = self.write()?;
+        delete_chunks(&tx, doc)?;
+        tx.execute("DELETE FROM documents WHERE id = ?1", [doc])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Up to `limit` passages `(chunk_id, text)` that still lack a vector of `model`.
     pub fn missing_vectors(&self, model: &str, limit: usize) -> Result<Vec<(i64, String)>> {
-        let _ = (model, limit);
-        Ok(Vec::new())
+        let mut q = self.db.prepare_cached(
+            "SELECT id, text FROM chunks c
+             WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id)
+             ORDER BY id LIMIT ?2",
+        )?;
+        let rows = q.query_map(params![model, i64::try_from(limit).unwrap_or(i64::MAX)], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Vectors of passages that were removed meanwhile are passed over.
     pub fn put_vectors(&mut self, model: &str, vectors: &[(i64, Vec<f32>)]) -> Result<()> {
-        let _ = (model, vectors);
-        anyhow::bail!("not written yet")
+        let tx = self.write()?;
+        {
+            let mut put = tx.prepare_cached(
+                "INSERT INTO vectors (model, chunk, vec) SELECT ?1, id, ?3 FROM chunks WHERE id = ?2
+                 ON CONFLICT (model, chunk) DO UPDATE SET vec = excluded.vec",
+            )?;
+            for (chunk, v) in vectors {
+                let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                put.execute(params![model, chunk, bytes])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn remove_vectors(&mut self, model: &str) -> Result<()> {
-        let _ = model;
-        anyhow::bail!("not written yet")
+        let tx = self.write()?;
+        tx.execute("DELETE FROM vectors WHERE model = ?1", [model])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// `(passages with a vector of this model, all passages)`.
     pub fn coverage(&self, model: &str) -> Result<(u32, u32)> {
-        let _ = model;
-        Ok((0, 0))
+        // every vector belongs to a passage (foreign key), so counting them is enough
+        Ok(self.db.query_row(
+            "SELECT (SELECT count(*) FROM vectors WHERE model = ?1), (SELECT count(*) FROM chunks)",
+            [model],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
     }
 
     /// Ranks passages by each query vector (cosine) and, when `words` is given, by word search
     /// that ignores letter case and diacritics; then merges the lists by reciprocal rank fusion.
     pub fn search(&self, words: Option<&str>, vectors: &[(String, Vec<f32>)], limit: usize) -> Result<Vec<Hit>> {
-        let _ = (words, vectors, limit);
-        Ok(Vec::new())
+        search::search(&self.db, words, vectors, limit)
     }
+}
+
+/// The word index has no foreign key, so it is emptied by hand, before the passages go.
+fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
+    tx.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE doc = ?1)", [doc])?;
+    tx.execute("DELETE FROM chunks WHERE doc = ?1", [doc])?;
+    Ok(())
 }
