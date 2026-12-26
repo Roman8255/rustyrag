@@ -88,6 +88,13 @@ impl Store {
             "CREATE TABLE IF NOT EXISTS queries (model TEXT NOT NULL, query TEXT NOT NULL, vec BLOB NOT NULL, used INTEGER NOT NULL, UNIQUE (model, query));
              CREATE TABLE IF NOT EXISTS history (query TEXT PRIMARY KEY, used INTEGER NOT NULL);",
         )?;
+        // where a file came from, to notice later changes; added to older libraries too
+        let tracked = tx
+            .prepare("SELECT 1 FROM pragma_table_info('documents') WHERE name = 'origin'")?
+            .exists([])?;
+        if !tracked {
+            tx.execute_batch("ALTER TABLE documents ADD COLUMN origin TEXT; ALTER TABLE documents ADD COLUMN mtime INTEGER;")?;
+        }
         tx.commit()?;
         Ok(Store { db })
     }
@@ -137,22 +144,71 @@ impl Store {
             })
             .optional()?;
         let Some(name) = name else { return Ok(()) };
-        delete_chunks(&tx, doc)?;
-        {
-            let mut chunk = tx.prepare(
-                "INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?;
-            let mut word =
-                tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
-            for (ord, c) in chunks.iter().enumerate() {
-                let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text])?;
-                word.execute(params![id, name, c.text])?;
-            }
-        }
+        replace_chunks(&tx, doc, &name, chunks)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Where the document was taken from, and that file's time when it was last looked at.
+    pub fn set_origin(&mut self, doc: i64, origin: &Path, mtime: i64) -> Result<()> {
+        let origin = origin.to_str().context("the file path is not valid text")?;
+        let tx = self.write()?;
         tx.execute(
-            "UPDATE documents SET chunks = ?2, status = 'read', detail = NULL WHERE id = ?1",
-            params![doc, chunks.len() as i64],
+            "UPDATE documents SET origin = ?2, mtime = ?3 WHERE id = ?1",
+            params![doc, origin, mtime],
         )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// `(document, its origin, time seen, size read)` of every document with a known origin.
+    pub fn origins(&self) -> Result<Vec<(i64, PathBuf, i64, u64)>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT id, origin, mtime, size FROM documents WHERE origin IS NOT NULL",
+        )?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                PathBuf::from(r.get::<_, String>(1)?),
+                r.get(2)?,
+                r.get::<_, i64>(3)? as u64,
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The document with exactly this content.
+    pub fn with_hash(&self, hash: &str) -> Result<Option<i64>> {
+        Ok(self
+            .db
+            .query_row("SELECT id FROM documents WHERE hash = ?1", [hash], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    /// New content for a document: its old passages and their vectors go, in one step.
+    pub fn update_document(
+        &mut self,
+        doc: i64,
+        path: &Path,
+        size: u64,
+        hash: &str,
+        chunks: &[Chunk],
+    ) -> Result<()> {
+        let path = path.to_str().context("the file path is not valid text")?;
+        let tx = self.write()?;
+        let name: Option<String> = tx
+            .query_row("SELECT name FROM documents WHERE id = ?1", [doc], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(name) = name else { return Ok(()) };
+        tx.execute(
+            "UPDATE documents SET path = ?2, size = ?3, hash = ?4 WHERE id = ?1",
+            params![doc, path, size as i64, hash],
+        )?;
+        replace_chunks(&tx, doc, &name, chunks)?;
         tx.commit()?;
         Ok(())
     }
@@ -386,6 +442,22 @@ impl Store {
 }
 
 /// The word index has no foreign key, so it is emptied by hand, before the passages go.
+fn replace_chunks(tx: &Transaction, doc: i64, name: &str, chunks: &[Chunk]) -> Result<()> {
+    delete_chunks(tx, doc)?;
+    let mut chunk =
+        tx.prepare("INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+    let mut word = tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
+    for (ord, c) in chunks.iter().enumerate() {
+        let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text])?;
+        word.execute(params![id, name, c.text])?;
+    }
+    tx.execute(
+        "UPDATE documents SET chunks = ?2, status = 'read', detail = NULL WHERE id = ?1",
+        params![doc, chunks.len() as i64],
+    )?;
+    Ok(())
+}
+
 fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
     tx.execute(
         "DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE doc = ?1)",

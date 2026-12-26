@@ -248,6 +248,14 @@ fn activity(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         .count();
     let (text, page) = if view.models.iter().any(|m| m.downloading.is_some()) {
         (crate::i18n::tr("Downloading a model…"), Page::Models)
+    } else if let Some(q) = &view.queue {
+        (
+            crate::i18n::trf(
+                "Preparing your files: {} of {} ready",
+                &[&q.done.to_string(), &q.total.to_string()],
+            ),
+            Page::Documents,
+        )
     } else if preparing > 0 {
         (
             crate::i18n::trf("Preparing documents: {}", &[&preparing.to_string()]),

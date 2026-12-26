@@ -18,6 +18,9 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         return;
     }
     super::drop_line(ui, st);
+    if let Some(q) = &view.queue {
+        queue(ui, q);
+    }
     // the next step, as soon as at least word search can find something
     if view
         .documents
@@ -56,6 +59,43 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     for d in bad.into_iter().chain(good) {
         ui.push_id(d.id, |ui| row(ui, view, d, st, out));
     }
+}
+
+/// How far the files just added are, and which come next.
+fn queue(ui: &mut egui::Ui, q: &rustyrag_engine::Queue) {
+    let p = pal(ui);
+    widgets::tinted(ui, p.blue_soft, p.blue_soft, |ui| {
+        let (done, total) = (q.done.to_string(), q.total.to_string());
+        ui.label(
+            widgets::raw(
+                crate::i18n::trf("Preparing your files: {} of {} ready", &[&done, &total]),
+                16.0,
+                p.ink,
+            )
+            .strong(),
+        );
+        widgets::progress(ui, q.fraction);
+        if let Some(name) = &q.current {
+            ui.add(
+                egui::Label::new(widgets::raw(
+                    crate::i18n::trf("Now: {}", &[name]),
+                    14.0,
+                    p.ink,
+                ))
+                .truncate(),
+            );
+        }
+        if !q.next.is_empty() {
+            ui.add(
+                egui::Label::new(widgets::raw(
+                    crate::i18n::trf("Next: {}", &[&q.next.join(", ")]),
+                    13.0,
+                    p.ink2,
+                ))
+                .truncate(),
+            );
+        }
+    });
 }
 
 /// What went wrong, and what she can do.

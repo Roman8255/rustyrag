@@ -133,3 +133,64 @@ fn the_sorting_model_picks_from_a_wider_field_than_is_shown() {
     assert_eq!(v.search.hits[0].doc_name, "zmluva.txt");
     let _ = std::fs::remove_dir_all(tmp);
 }
+
+#[test]
+fn a_changed_file_is_read_again_and_its_old_passages_go() {
+    let tmp = std::env::temp_dir().join(format!("rustyrag-changed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let file = tmp.join("poznamka.txt");
+    let write = |text: &str, ago: u64| {
+        std::fs::write(&file, text).unwrap();
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(ago);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    };
+    write("kľúč je u vrátnika", 60);
+    let e = Engine::start(
+        tmp.join("data"),
+        Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A])),
+        Arc::new(|| {}),
+    )
+    .unwrap();
+    let mut s = e.view().settings;
+    s.search_models = vec![FAKE_EMBED_A.into()];
+    e.send(Cmd::Settings(s));
+    e.send(Cmd::Add(vec![file.clone()]));
+    wait(&e, "reading", |v| v.documents.len() == 1 && !v.busy);
+    let search = |query: &str| {
+        e.send(Cmd::Search {
+            query: query.into(),
+            models: vec![],
+            words: true,
+        });
+        wait(&e, "search", |v| {
+            v.search.query == query && !v.search.searching
+        })
+        .search
+        .hits
+        .len()
+    };
+    assert_eq!(search("vrátnika"), 1);
+
+    write("kľúč je v trezore u riaditeľky", 30);
+    e.send(Cmd::CheckFiles);
+    wait(&e, "the new text", |v| v.notice.is_some() && !v.busy);
+    assert_eq!((search("vrátnika"), search("riaditeľky")), (0, 1));
+    let v = e.view();
+    assert_eq!(v.documents.len(), 1);
+    assert_eq!(v.documents[0].status, DocStatus::Ready);
+    assert!(v.queue.is_none());
+
+    // one that cannot be read keeps what was there
+    e.send(Cmd::DismissNotice);
+    write("", 10);
+    e.send(Cmd::CheckFiles);
+    wait(&e, "the warning", |v| v.notice.is_some());
+    assert_eq!(search("riaditeľky"), 1);
+    let _ = std::fs::remove_dir_all(tmp);
+}

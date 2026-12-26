@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub enum Cmd {
@@ -31,6 +32,8 @@ pub enum Cmd {
         words: bool,
     },
     ForgetHistory,
+    /// Look now whether added files were changed since (also done every few seconds).
+    CheckFiles,
     /// Write an answer to the last search from its passages.
     Ask,
     StopAnswer,
@@ -84,6 +87,21 @@ pub struct View {
     pub notice: Option<String>,
     /// Work is waiting or running.
     pub busy: bool,
+    /// The files being taken in now.
+    pub queue: Option<Queue>,
+}
+
+/// How far the files added since the computer was last done with them are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Queue {
+    pub done: u32,
+    pub total: u32,
+    /// 0 to 1, counting the part of each file already prepared.
+    pub fraction: f32,
+    /// The file worked on.
+    pub current: Option<String>,
+    /// The files waiting after it, in order (a few).
+    pub next: Vec<String>,
 }
 
 mod worker;

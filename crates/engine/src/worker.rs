@@ -10,6 +10,9 @@ pub(crate) enum Msg {
 /// Passages handed to a model at once: small, so a search never waits long.
 const BATCH: usize = 16;
 
+/// How often the added files are looked at for changes.
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+
 type Cached<T> = Arc<Mutex<Option<(String, Box<T>)>>>;
 
 struct Worker {
@@ -25,10 +28,20 @@ struct Worker {
     errors: HashMap<String, String>,
     downloads: HashMap<String, ((u64, u64), Arc<std::sync::atomic::AtomicBool>)>,
     queue: VecDeque<i64>,
+    /// Documents taken in since everything was last finished, in order.
+    batch: Vec<i64>,
     answerer: Cached<dyn Answerer>,
     reranker: Option<(String, Box<dyn Reranker>)>,
     /// Number of the answer being written; anything older stops.
     answering: Arc<AtomicU64>,
+}
+
+/// When a file was last written, in milliseconds.
+fn modified(of: &std::fs::Metadata) -> i64 {
+    of.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -56,6 +69,7 @@ pub(crate) fn start(
         errors: HashMap::new(),
         downloads: HashMap::new(),
         queue: VecDeque::new(),
+        batch: Vec::new(),
         answerer: Arc::new(Mutex::new(None)),
         reranker: None,
         answering: Arc::new(AtomicU64::new(0)),
@@ -64,6 +78,7 @@ pub(crate) fn start(
     for d in w.store.documents(&[])? {
         if matches!(d.status, DocStatus::Waiting | DocStatus::Reading) {
             w.queue.push_back(d.id);
+            w.batch.insert(0, d.id);
         }
     }
     w.publish();
@@ -84,9 +99,15 @@ impl Worker {
                     Err(TryRecvError::Disconnected) => return,
                 }
             } else {
-                match rx.recv() {
+                match rx.recv_timeout(LOOK_EVERY) {
                     Ok(m) => Some(m),
-                    Err(_) => return,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                    Err(RecvTimeoutError::Timeout) => {
+                        if !self.check_files() {
+                            continue;
+                        }
+                        None
+                    }
                 }
             };
             match msg {
@@ -212,6 +233,9 @@ impl Worker {
                     eprintln!("could not forget: {e}");
                 }
             }
+            Cmd::CheckFiles => {
+                self.check_files();
+            }
             Cmd::Ask => self.ask(),
             Cmd::StopAnswer => {
                 self.answering.fetch_add(1, Ordering::SeqCst);
@@ -303,6 +327,18 @@ impl Worker {
             .ok_or_else(|| anyhow::anyhow!("no file name"))?;
         let folder = self.dir.join("files").join(&hash[..16]);
         let copy = folder.join(name);
+        // an upload's passing copy is no place to watch
+        let origin = (!file.starts_with(self.dir.join("uploads")))
+            .then(|| std::path::absolute(file))
+            .transpose()?;
+        let origins = self.store.origins()?;
+        if let Some((from, known)) = origin
+            .as_deref()
+            .and_then(|o| Some((o, origins.iter().find(|k| k.1 == o)?.0)))
+        {
+            // the same file added again: take it in anew if it changed
+            return self.refresh(known, from);
+        }
         let (id, new) = self
             .store
             .add_document(name, &copy, bytes.len() as u64, &hash)?;
@@ -310,8 +346,145 @@ impl Worker {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(&copy, &bytes)?;
             self.queue.push_back(id);
+            self.batch.push(id);
+        }
+        if let Some(o) = origin.filter(|_| new || !origins.iter().any(|k| k.0 == id)) {
+            self.store
+                .set_origin(id, &o, modified(&std::fs::metadata(&o)?))?;
         }
         Ok(new)
+    }
+
+    /// Take in the added files that were changed since. `true` when one was.
+    fn check_files(&mut self) -> bool {
+        let Ok(origins) = self.store.origins() else {
+            return false;
+        };
+        let mut changed = false;
+        for (id, origin, seen, size) in origins {
+            // a file that was moved or deleted keeps its copy in the library
+            let Ok(now) = std::fs::metadata(&origin) else {
+                continue;
+            };
+            let mtime = modified(&now);
+            // one being written right now is left for the next look
+            let settled = now
+                .modified()
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_none_or(|age| age >= Duration::from_secs(2));
+            if (mtime, now.len()) == (seen, size) || !settled {
+                continue;
+            }
+            match self.refresh(id, &origin) {
+                Ok(true) => changed = true,
+                Ok(false) => {}
+                Err(e) => eprintln!("could not read {} again: {e}", origin.display()),
+            }
+        }
+        if changed {
+            self.notice("A changed file was read again.");
+        }
+        changed
+    }
+
+    /// Replace what is known of a document with what its file says now. When the new content cannot
+    /// be read, the earlier one stays.
+    fn refresh(&mut self, id: i64, origin: &Path) -> anyhow::Result<bool> {
+        let Some(doc) = self.document(id) else {
+            return Ok(false);
+        };
+        let mtime = modified(&std::fs::metadata(origin)?);
+        let bytes = std::fs::read(origin)?;
+        let hash: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        // noted first, so that a file that cannot be read is not tried again until it changes
+        self.store.set_origin(id, origin, mtime)?;
+        if self.store.with_hash(&hash)?.is_some() {
+            return Ok(false);
+        }
+        let folder = self.dir.join("files").join(&hash[..16]);
+        std::fs::create_dir_all(&folder)?;
+        let copy = folder.join(&doc.name);
+        std::fs::write(&copy, &bytes)?;
+        let chunks = rustyrag_ingest::extract(&copy).map(|pages| rustyrag_ingest::chunk(&pages));
+        let chunks = match chunks {
+            Ok(c) if !c.is_empty() => c,
+            _ => {
+                let _ = std::fs::remove_file(&copy);
+                let _ = std::fs::remove_dir(&folder);
+                self.notice("A changed file could not be read, so the earlier version is kept.");
+                return Ok(false);
+            }
+        };
+        self.store
+            .update_document(id, &copy, bytes.len() as u64, &hash, &chunks)?;
+        if doc.path != copy && doc.path.starts_with(self.dir.join("files")) {
+            let _ = std::fs::remove_file(&doc.path);
+            if let Some(parent) = doc.path.parent() {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
+        if !self.batch.contains(&id) {
+            self.batch.push(id);
+        }
+        lock(&self.view).search.hits.retain(|h| h.doc_id != id);
+        Ok(true)
+    }
+
+    /// Where the files of the current batch stand; `None` once all are finished.
+    fn progress(&mut self, documents: &[Document]) -> Option<Queue> {
+        let by_id: HashMap<i64, &Document> = documents.iter().map(|d| (d.id, d)).collect();
+        self.batch.retain(|id| by_id.contains_key(id));
+        // a failing model must not leave the bar standing for ever
+        let stuck = self
+            .active_models()
+            .iter()
+            .any(|m| self.errors.contains_key(m));
+        let part = |d: &Document| match d.status {
+            DocStatus::Waiting => 0.0,
+            DocStatus::Reading => 0.1,
+            DocStatus::Indexing { .. } if stuck => 1.0,
+            DocStatus::Indexing { done, total } => 0.2 + 0.8 * done as f32 / total.max(1) as f32,
+            DocStatus::Ready | DocStatus::Failed(_) => 1.0,
+        };
+        let parts: Vec<(f32, &Document)> = self
+            .batch
+            .iter()
+            .filter_map(|id| by_id.get(id))
+            .map(|d| (part(d), *d))
+            .collect();
+        let left: Vec<&Document> = parts.iter().filter(|p| p.0 < 1.0).map(|p| p.1).collect();
+        if left.is_empty() {
+            self.batch.clear();
+            return None;
+        }
+        // the one being read, else the one furthest along, else the next in line
+        let current = parts
+            .iter()
+            .find(|p| p.1.status == DocStatus::Reading)
+            .or_else(|| {
+                parts
+                    .iter()
+                    .filter(|p| p.0 > 0.0 && p.0 < 1.0)
+                    .max_by(|a, b| a.0.total_cmp(&b.0))
+            })
+            .map(|p| p.1)
+            .or_else(|| left.first().copied())?;
+        Some(Queue {
+            done: (parts.len() - left.len()) as u32,
+            total: parts.len() as u32,
+            fraction: parts.iter().map(|p| p.0).sum::<f32>() / parts.len() as f32,
+            current: Some(current.name.clone()),
+            next: left
+                .iter()
+                .filter(|d| d.id != current.id)
+                .take(3)
+                .map(|d| d.name.clone())
+                .collect(),
+        })
     }
 
     fn work(&mut self) {
@@ -614,9 +787,11 @@ impl Worker {
             })
             .collect();
         let busy = self.has_work() || !self.downloads.is_empty();
+        let queue = self.progress(&documents);
         {
             let mut v = lock(&self.view);
             v.documents = documents;
+            v.queue = queue;
             v.recent = self.store.recent().unwrap_or_default();
             v.models = models;
             v.settings = self.settings.clone();

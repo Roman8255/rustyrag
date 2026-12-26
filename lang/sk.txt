@@ -167,3 +167,8 @@ Reads the best finds once more, so the right one comes first even among many fil
 Reads the best finds once more and puts the right one first. Search takes a few seconds longer. => Najlepšie nálezy prečíta ešte raz a správny dá na začiatok. Hľadanie trvá o pár sekúnd dlhšie.
 Recent searches: => Posledné hľadania:
 Forget => Zabudnúť
+Preparing your files: {} of {} ready => Pripravujem vaše súbory: hotových {} z {}
+Now: {} => Teraz: {}
+Next: {} => Potom: {}
+A changed file was read again. => Zmenený súbor som prečítal znova.
+A changed file could not be read, so the earlier version is kept. => Zmenený súbor sa nedal prečítať, preto ostáva predošlá verzia.
