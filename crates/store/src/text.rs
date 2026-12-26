@@ -97,6 +97,23 @@ fn stem(word: &str) -> Option<&str> {
     Some(&word[..end])
 }
 
+/// How many of the words asked for stand in `line`, in whatever form and with or without accents.
+pub(crate) fn matching(asked: &str, line: &str) -> usize {
+    let line: Vec<String> = words(line).collect();
+    let mut asked: Vec<String> = words(asked)
+        .filter(|w| !STOP.contains(&w.as_str()))
+        .collect();
+    asked.sort();
+    asked.dedup();
+    asked
+        .iter()
+        .filter(|a| {
+            line.iter()
+                .any(|w| w == *a || stem(a).is_some_and(|s| w.starts_with(s)))
+        })
+        .count()
+}
+
 /// Everything that counts as `word`, as FTS5 terms.
 fn terms(word: &str) -> String {
     // the whole word too, so that the exact form ranks higher

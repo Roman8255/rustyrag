@@ -811,7 +811,7 @@ impl Worker {
             // the sentence to show and to give the answer model
             let near = vectors
                 .iter()
-                .find_map(|(m, v)| self.store.closest(hit.chunk_id, m, v).ok().flatten());
+                .find_map(|(m, v)| self.store.focus(hit.chunk_id, m, v, &query).ok().flatten());
             hit.focus = near.unwrap_or_default();
         }
         self.note_search(number, started.elapsed(), finished, &hits);

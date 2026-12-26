@@ -382,7 +382,34 @@ impl Store {
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|b| b.0);
-        Ok(best.and_then(|i| sentence(&parts.swap_remove(i))))
+        Ok(best.map(|i| parts.swap_remove(i)))
+    }
+
+    /// The sentence to show as found: from the part closest in meaning, unless a line elsewhere in
+    /// the passage holds more of the very words asked for.
+    pub fn focus(
+        &self,
+        chunk: i64,
+        model: &str,
+        query: &[f32],
+        asked: &str,
+    ) -> Result<Option<String>> {
+        let Some(part) = self.closest(chunk, model, query)? else {
+            return Ok(None);
+        };
+        let near = sentence(&part, asked);
+        let text: String = self.db.query_row(
+            "SELECT text FROM chunks WHERE id = ?1",
+            params![chunk],
+            |r| r.get(0),
+        )?;
+        let said = sentence(&text, asked);
+        let held = |s: &Option<String>| s.as_deref().map_or(0, |s| text::matching(asked, s));
+        Ok(if held(&said) > held(&near) {
+            said
+        } else {
+            near
+        })
     }
 
     /// The part of a passage closest to the question, with `around` sentences on each side: what a
@@ -558,7 +585,7 @@ pub fn windows(text: &str, limit: usize) -> Vec<String> {
 /// The one line or sentence of a part that is worth showing as an answer. A part may run over a
 /// heading or into the next topic; lines wrapped mid-sentence stay together. The result is a piece
 /// of the input, unchanged, and `None` when there are no words in it to speak of.
-pub fn sentence(part: &str) -> Option<String> {
+pub fn sentence(part: &str, asked: &str) -> Option<String> {
     let mut found: Vec<&str> = Vec::new();
     let mut start = 0;
     let mut chars = part.char_indices().peekable();
@@ -581,11 +608,18 @@ pub fn sentence(part: &str) -> Option<String> {
             .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() > 1)
             .count()
     };
-    // a finished sentence says more than a heading or a list entry; the longest of those
+    // the words asked for decide; then a finished sentence says more than a heading or a list
+    // entry, and the longest of those
     found
         .into_iter()
         .filter(|s| words(s) >= 2)
-        .max_by_key(|s| (s.ends_with(['.', '!', '?']), words(s)))
+        .max_by_key(|s| {
+            (
+                text::matching(asked, s),
+                s.ends_with(['.', '!', '?']),
+                words(s),
+            )
+        })
         .map(String::from)
 }
 
@@ -607,11 +641,25 @@ mod sentence_tests {
     #[test]
     fn only_the_sentence_is_shown() {
         let part = "Záznam sa maže po siedmich dňoch.\n\nRaní Gréci 1500\nHlavné mesto";
-        assert_eq!(sentence(part).unwrap(), "Záznam sa maže po siedmich dňoch.");
+        assert_eq!(
+            sentence(part, "").unwrap(),
+            "Záznam sa maže po siedmich dňoch."
+        );
         let part = "Stručné dejiny, EPOS, 2024\n\nSkartovanie robí externá firma.";
-        assert_eq!(sentence(part).unwrap(), "Skartovanie robí externá firma.");
+        assert_eq!(
+            sentence(part, "").unwrap(),
+            "Skartovanie robí externá firma."
+        );
         let wrapped = "Faktúry sa uchovávajú\ndesať rokov.";
-        assert_eq!(sentence(wrapped).unwrap(), wrapped);
-        assert_eq!(sentence(")."), None);
+        assert_eq!(sentence(wrapped, "").unwrap(), wrapped);
+        assert_eq!(sentence(").", ""), None);
+    }
+
+    #[test]
+    fn the_words_asked_for_pick_the_line() {
+        let part = "Dodávateľ: Modrá Skala s.r.o.\nOdberateľ: Ukážková spoločnosť a.s.";
+        let line = "Dodávateľ: Modrá Skala s.r.o.";
+        assert_eq!(sentence(part, "modra skala").unwrap(), line);
+        assert_eq!(sentence(part, "Modrej Skaly").unwrap(), line);
     }
 }
