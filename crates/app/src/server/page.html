@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustyRag</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<nav>
+  <div class="brand">RustyRag</div>
+  <p class="muted" data-t="local"></p>
+  <button type="button" data-page="search"><span data-t="search"></span></button>
+  <button type="button" data-page="documents"><span data-t="documents"></span><span class="count" id="count"></span></button>
+  <button type="button" data-page="models"><span data-t="models"></span></button>
+  <button type="button" data-page="settings"><span data-t="settings"></span></button>
+  <button type="button" id="language" class="language"></button>
+</nav>
+<main>
+  <div class="notice" id="notice" role="status" hidden><span id="notice-text"></span><button type="button" id="notice-close">×</button></div>
+
+  <section id="search">
+    <h1 data-t="search"></h1>
+    <form id="form">
+      <input id="query" type="search" autocomplete="off" data-placeholder="ask_here">
+      <button type="submit" class="primary" data-t="search"></button>
+    </form>
+    <div class="filters"><span class="muted" data-t="search_by"></span><span id="filters"></span></div>
+    <p class="muted" id="status"></p>
+    <div id="answer" class="card" hidden>
+      <h2 data-t="answer"></h2>
+      <p id="answer-text" class="text"></p>
+      <p id="answer-error" class="bad"></p>
+      <button type="button" id="ask" class="primary" data-t="ask"></button>
+      <button type="button" id="stop" data-t="stop"></button>
+    </div>
+    <div id="hits"></div>
+  </section>
+
+  <section id="documents" hidden>
+    <h1 data-t="documents"></h1>
+    <div id="drop" class="drop">
+      <strong data-t="drop_here"></strong>
+      <p class="muted" data-t="kinds"></p>
+      <button type="button" class="primary" id="choose" data-t="choose"></button>
+      <input id="files" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.ods,.csv,.txt,.md" hidden>
+    </div>
+    <div id="uploads"></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="models" hidden>
+    <h1 data-t="models"></h1>
+    <p class="muted" data-t="models_hint"></p>
+    <div id="catalog"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <h1 data-t="settings"></h1>
+    <div class="card">
+      <label><span data-t="theme"></span>
+        <select id="theme"><option value="0" data-t="system"></option><option value="1" data-t="light"></option><option value="2" data-t="dark"></option></select></label>
+      <label><span data-t="results"></span>
+        <select id="results"><option>4</option><option>8</option><option>12</option><option>20</option></select></label>
+      <label><span data-t="answer_model"></span><select id="answer-model"></select></label>
+      <div><span data-t="search_models"></span><div id="search-models"></div></div>
+    </div>
+  </section>
+</main>
+<script src="/page.js"></script>
+</body>
+</html>
