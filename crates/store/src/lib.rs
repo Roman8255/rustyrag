@@ -12,6 +12,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Raise together with a migration step in [`Store::open`].
 const SCHEMA_VERSION: i64 = 1;
+/// Raised when passages are embedded differently: what an older version made is then done again.
+const VECTORS_VERSION: i64 = 2;
 
 /// How long to wait for another connection that is writing.
 const BUSY: Duration = Duration::from_secs(10);
@@ -90,10 +92,16 @@ impl Store {
         )?;
         // where a file came from, to notice later changes; added to older libraries too
         let tracked = tx
-            .prepare("SELECT 1 FROM pragma_table_info('documents') WHERE name = 'origin'")?
+            .prepare("SELECT 1 FROM pragma_table_info('documents') WHERE name = 'seen_size'")?
             .exists([])?;
         if !tracked {
-            tx.execute_batch("ALTER TABLE documents ADD COLUMN origin TEXT; ALTER TABLE documents ADD COLUMN mtime INTEGER;")?;
+            tx.execute_batch("ALTER TABLE documents ADD COLUMN origin TEXT; ALTER TABLE documents ADD COLUMN mtime INTEGER; ALTER TABLE documents ADD COLUMN seen_size INTEGER;")?;
+        }
+        let made: i64 = tx.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+        if made != VECTORS_VERSION {
+            tx.execute_batch(&format!(
+                "DELETE FROM vectors; PRAGMA application_id = {VECTORS_VERSION};"
+            ))?;
         }
         tx.commit()?;
         Ok(Store { db })
@@ -150,12 +158,12 @@ impl Store {
     }
 
     /// Where the document was taken from, and that file's time when it was last looked at.
-    pub fn set_origin(&mut self, doc: i64, origin: &Path, mtime: i64) -> Result<()> {
+    pub fn set_origin(&mut self, doc: i64, origin: &Path, mtime: i64, size: u64) -> Result<()> {
         let origin = origin.to_str().context("the file path is not valid text")?;
         let tx = self.write()?;
         tx.execute(
-            "UPDATE documents SET origin = ?2, mtime = ?3 WHERE id = ?1",
-            params![doc, origin, mtime],
+            "UPDATE documents SET origin = ?2, mtime = ?3, seen_size = ?4 WHERE id = ?1",
+            params![doc, origin, mtime, size as i64],
         )?;
         tx.commit()?;
         Ok(())
@@ -164,7 +172,7 @@ impl Store {
     /// `(document, its origin, time seen, size read)` of every document with a known origin.
     pub fn origins(&self) -> Result<Vec<(i64, PathBuf, i64, u64)>> {
         let mut q = self.db.prepare_cached(
-            "SELECT id, origin, mtime, size FROM documents WHERE origin IS NOT NULL",
+            "SELECT id, origin, mtime, seen_size FROM documents WHERE origin IS NOT NULL",
         )?;
         let rows = q.query_map([], |r| {
             Ok((
@@ -306,7 +314,7 @@ impl Store {
     }
 
     /// Up to `limit` passages `(chunk_id, text)` that still lack a vector of `model`.
-    pub fn missing_vectors(&self, model: &str, limit: usize) -> Result<Vec<(i64, String)>> {
+    pub fn missing_vectors(&self, model: &str, limit: usize) -> Result<Vec<(i64, Vec<String>)>> {
         let mut q = self.db.prepare_cached(
             "SELECT c.id, (SELECT f.text FROM chunks f WHERE f.doc = c.doc ORDER BY f.ord LIMIT 1), c.text FROM chunks c
              WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id)
@@ -317,7 +325,7 @@ impl Store {
             |r| {
                 Ok((
                     r.get(0)?,
-                    titled(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?),
+                    pieces(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?),
                 ))
             },
         )?;
@@ -471,6 +479,47 @@ fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
 fn heading(opening: &str) -> Option<&str> {
     let line = opening.lines().map(str::trim).find(|l| !l.is_empty())?;
     (line.chars().count() <= 90).then_some(line)
+}
+
+/// Longest piece of a passage that gets a vector of its own, in characters.
+const PIECE: usize = 300;
+
+/// What is embedded for one passage: every few sentences on their own, so that one sentence among
+/// unrelated ones is still found, and the whole passage, for questions about what it is as a whole.
+pub fn pieces(opening: &str, text: &str) -> Vec<String> {
+    let limit = std::env::var("RUSTYRAG_PIECE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(PIECE);
+    let heading = std::env::var("RUSTYRAG_HEADING").map_or(true, |v| v != "0");
+    let mut parts: Vec<String> = Vec::new();
+    let mut part = String::new();
+    for sentence in text.split_inclusive(['\n', '.', '!', '?']) {
+        if !part.trim().is_empty() && part.chars().count() + sentence.chars().count() > limit {
+            parts.push(part.trim().to_string());
+            part.clear();
+        }
+        part.push_str(sentence);
+    }
+    if !part.trim().is_empty() {
+        parts.push(part.trim().to_string());
+    }
+    if parts.len() > 1 {
+        parts.push(text.to_string());
+    }
+    if parts.is_empty() {
+        parts.push(text.to_string());
+    }
+    parts
+        .iter()
+        .map(|p| {
+            if heading {
+                titled(opening, p)
+            } else {
+                p.clone()
+            }
+        })
+        .collect()
 }
 
 /// A passage as the models read it: under the heading of its document, which says what the passage is

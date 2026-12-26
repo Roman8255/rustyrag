@@ -84,8 +84,15 @@ fn main() -> anyhow::Result<()> {
     }
 
     let mut buried = Vec::new();
+    let mut evidence = std::collections::HashMap::new();
     if let Ok(list) = read("needle-queries.tsv") {
-        for (question, file) in list.lines().filter_map(|l| l.split_once('\t')) {
+        for line in list.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            let [question, file, fact] = c.as_slice() else {
+                continue;
+            };
+            // the sentence itself must be in what is shown, not just some part of the same file
+            evidence.insert(question.to_string(), fact.to_string());
             queries.push((question.to_string(), vec![file.to_string()], 2));
             buried.push(run.join("needles").join(file));
         }
@@ -105,7 +112,23 @@ fn main() -> anyhow::Result<()> {
         .filter(|p| needed.contains(&&file_name(p)))
         .count()
         .max(150);
+    // EVAL_SIZES=1 stops after the smallest library; EVAL_PART=dev or held asks every other question,
+    // so that what is tuned on one half can be checked on the other
+    let steps: usize = std::env::var("EVAL_SIZES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
     let sizes = [core, 600, all.len()];
+    let part = std::env::var("EVAL_PART").unwrap_or_default();
+    let mut nth = [0usize; 3];
+    queries.retain(|q| {
+        nth[q.2] += 1;
+        match part.as_str() {
+            "dev" => nth[q.2] % 2 == 1,
+            "held" => nth[q.2] % 2 == 0,
+            _ => true,
+        }
+    });
 
     let dir = data_dir();
     let models = Arc::new(LocalModels::new(dir.join("models")));
@@ -148,7 +171,7 @@ fn main() -> anyhow::Result<()> {
     println!("library: {}, {} questions", dir.display(), queries.len());
 
     let mut added = 0;
-    for size in sizes {
+    for size in sizes.into_iter().take(steps) {
         let size = size.min(all.len());
         let start = Instant::now();
         e.send(Cmd::Add(all[added..size].to_vec()));
@@ -166,14 +189,18 @@ fn main() -> anyhow::Result<()> {
             v.documents.len(),
             start.elapsed().as_secs_f32()
         );
-        println!("| setup | articles: first / top 5 / top 8 | invoices: first / top 5 / top 8 | buried facts: first / top 5 / top 8 | median ms | slowest ms |\n|---|---|---|---|---|---|");
+        println!("| setup | articles: first / top 5 / in 40 | invoices: first / top 5 / in 40 | buried facts: first / top 5 / in 40 | median ms | slowest ms |\n|---|---|---|---|---|---|");
         for (label, use_models, words, sorting) in &setups {
             settings.rerank = *sorting;
+            // without sorting, 40 are listed to see what a sorting model would get to choose from
+            settings.results = if *sorting { 8 } else { 40 };
             e.send(Cmd::Settings(settings.clone()));
             wait(&e, 60, |v| v.settings.rerank == *sorting);
             let mut count = [[0u32; 4]; 3];
             let mut times = Vec::new();
             for (question, files, kind) in &queries {
+                // timed as a question never asked before
+                e.send(Cmd::ForgetHistory);
                 e.send(Cmd::Search {
                     query: String::new(),
                     models: vec![],
@@ -191,11 +218,12 @@ fn main() -> anyhow::Result<()> {
                 });
                 times.push(start.elapsed().as_secs_f64() * 1000.0);
                 // the place of the first passage from a right file, as the person sees the list
-                let place = v
-                    .search
-                    .hits
-                    .iter()
-                    .position(|h| files.contains(&h.doc_name));
+                let place = v.search.hits.iter().position(|h| {
+                    files.contains(&h.doc_name)
+                        && evidence
+                            .get(question)
+                            .is_none_or(|f| h.text.contains(f.as_str()))
+                });
                 let c = &mut count[*kind];
                 c[0] += 1;
                 c[1] += (place == Some(0)) as u32;

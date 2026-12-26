@@ -352,8 +352,8 @@ impl Worker {
             self.batch.push(id);
         }
         if let Some(o) = origin.filter(|_| new || !origins.iter().any(|k| k.0 == id)) {
-            self.store
-                .set_origin(id, &o, modified(&std::fs::metadata(&o)?))?;
+            let now = std::fs::metadata(&o)?;
+            self.store.set_origin(id, &o, modified(&now), now.len())?;
         }
         Ok(new)
     }
@@ -397,14 +397,15 @@ impl Worker {
         let Some(doc) = self.document(id) else {
             return Ok(false);
         };
-        let mtime = modified(&std::fs::metadata(origin)?);
+        let now = std::fs::metadata(origin)?;
         let bytes = std::fs::read(origin)?;
         let hash: String = Sha256::digest(&bytes)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
         // noted first, so that a file that cannot be read is not tried again until it changes
-        self.store.set_origin(id, origin, mtime)?;
+        self.store
+            .set_origin(id, origin, modified(&now), now.len())?;
         if self.store.with_hash(&hash)?.is_some() {
             return Ok(false);
         }
@@ -535,17 +536,28 @@ impl Worker {
     }
 
     fn index(&mut self, model: &str) -> anyhow::Result<()> {
-        let batch = self.store.missing_vectors(model, BATCH)?;
-        let (ids, texts): (Vec<i64>, Vec<String>) = batch.into_iter().unzip();
-        let vectors = self.embedder(model)?.embed_passages(&texts)?;
+        let batch = self.store.missing_vectors(model, BATCH / 2)?;
+        let texts: Vec<String> = batch
+            .iter()
+            .flat_map(|(_, pieces)| pieces.iter().cloned())
+            .collect();
+        let mut vectors = Vec::with_capacity(texts.len());
+        for part in texts.chunks(BATCH) {
+            vectors.extend(self.embedder(model)?.embed_passages(part)?);
+        }
         anyhow::ensure!(
-            vectors.len() == ids.len(),
+            vectors.len() == texts.len(),
             "the model returned {} vectors for {} passages",
             vectors.len(),
-            ids.len()
+            texts.len()
         );
-        self.store
-            .put_vectors(model, &ids.into_iter().zip(vectors).collect::<Vec<_>>())
+        // the vectors of one passage go end to end
+        let mut next = vectors.into_iter();
+        let joined: Vec<(i64, Vec<f32>)> = batch
+            .iter()
+            .map(|(id, pieces)| (*id, next.by_ref().take(pieces.len()).flatten().collect()))
+            .collect();
+        self.store.put_vectors(model, &joined)
     }
 
     fn search(&mut self, query: String, models: Vec<String>, words: bool, finished: bool) {

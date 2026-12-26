@@ -92,17 +92,23 @@ fn by_meaning(db: &Connection, model: &str, query: &[f32], depth: usize) -> Resu
     let mut scored: Vec<(f32, i64)> = Vec::new();
     while let Some(r) = rows.next()? {
         let bytes = r.get_ref(1)?.as_blob()?;
-        // a vector of another size comes from another version of the model: not comparable
-        if bytes.len() != query.len() * 4 {
+        // one vector for each piece of the passage, end to end; any other size comes from another
+        // version of the model and is not comparable
+        if bytes.is_empty() || bytes.len() % (query.len() * 4) != 0 {
             continue;
         }
-        let dot: f32 = bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(query)
-            .map(|(b, q)| f32::from_le_bytes(*b) * q)
-            .sum();
+        let dot = bytes
+            .chunks_exact(query.len() * 4)
+            .map(|piece| {
+                piece
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(query)
+                    .map(|(b, q)| f32::from_le_bytes(*b) * q)
+                    .sum::<f32>()
+            })
+            .fold(f32::NEG_INFINITY, f32::max);
         if dot.is_finite() {
             scored.push((dot, r.get(0)?));
         }

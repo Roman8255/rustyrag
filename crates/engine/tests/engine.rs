@@ -188,9 +188,21 @@ fn a_changed_file_is_read_again_and_its_old_passages_go() {
 
     // one that cannot be read keeps what was there
     e.send(Cmd::DismissNotice);
-    write("", 10);
+    write("   ", 10);
     e.send(Cmd::CheckFiles);
     wait(&e, "the warning", |v| v.notice.is_some());
+    // said once, not at every look
+    e.send(Cmd::DismissNotice);
+    e.send(Cmd::CheckFiles);
+    e.send(Cmd::Search {
+        query: "kľúč".into(),
+        models: vec![],
+        words: true,
+    });
+    let v = wait(&e, "another search", |v| {
+        v.search.query == "kľúč" && !v.search.searching
+    });
+    assert_eq!(v.notice, None);
     assert_eq!(search("riaditeľky"), 1);
     let _ = std::fs::remove_dir_all(tmp);
 }
