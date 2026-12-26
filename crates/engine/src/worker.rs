@@ -3,15 +3,15 @@ use rustyrag_store::Counter;
 use std::time::Instant;
 
 mod stats;
-use stats::{chars, Meter};
+use stats::{counted, Meter};
 
 pub(crate) enum Msg {
     Cmd(Cmd),
     Progress(String, u64, u64),
     Downloaded(String, Result<(), String>),
     Changed,
-    /// Characters an answer read and wrote.
-    Answered(u64, u64),
+    /// Tokens an answer read and wrote.
+    Answered(TokenUse),
 }
 
 /// Passages handed to a model at once: small, so a search never waits long.
@@ -205,11 +205,11 @@ impl Worker {
                 }
             }
             Msg::Changed => {}
-            Msg::Answered(read, written) => {
-                self.tally(Counter::AnswerRead, read);
-                self.tally(Counter::AnswerWritten, written);
+            Msg::Answered(used) => {
+                self.tally(Counter::AnswerRead, used.read);
+                self.tally(Counter::AnswerWritten, used.written);
                 // one that failed or was stopped before any text is not a written answer
-                if written > 0 {
+                if used.written > 0 {
                     self.tally(Counter::Answers, 1);
                 }
             }
@@ -630,7 +630,15 @@ impl Worker {
             let dim = v.len() / batch[0].1.len().max(1);
             self.store.set_model_dim(model, dim)?;
         }
-        self.tally(Counter::Indexed, chars(texts.iter().map(String::as_str)));
+        let e = self.embedder(model)?;
+        let read = counted(
+            texts
+                .iter()
+                .map(|t| e.passage_tokens(t))
+                .sum::<anyhow::Result<u64>>(),
+        );
+        self.tally(Counter::Indexed, read.unwrap_or(0));
+        self.count_passages(model);
         Ok(())
     }
 
@@ -770,7 +778,8 @@ impl Worker {
         }
         let v = self.embedder(model)?.embed_query(query)?;
         let _ = self.store.set_model_dim(model, v.len());
-        self.tally(Counter::Question, chars([query]));
+        let read = counted(self.embedder(model)?.query_tokens(query));
+        self.tally(Counter::Question, read.unwrap_or(0));
         if let Err(e) = self.store.keep_query_vector(model, query, &v) {
             eprintln!("could not keep the search: {e}");
         }
@@ -835,8 +844,12 @@ impl Worker {
             scores.extend(model.scores(question, part)?);
             last = begun.elapsed();
             // the sorting model reads the question again with every passage
-            let read =
-                chars(part.iter().map(String::as_str)) + chars([question]) * part.len() as u64;
+            let read = counted(
+                part.iter()
+                    .map(|p| model.pair_tokens(question, p))
+                    .sum::<anyhow::Result<u64>>(),
+            )
+            .unwrap_or(0);
             self.meter.sorted = true;
             self.tally(Counter::Sorting, read);
         }
@@ -903,18 +916,14 @@ impl Worker {
             }
             if let Some((_, answerer)) = slot.as_mut() {
                 if live() {
-                    let mut written = 0;
                     let r = answerer.answer(&question, &hits, &mut |piece| {
-                        written += chars([piece]);
                         change(&mut |a| a.text.push_str(piece));
                         live()
                     });
                     if let Err(e) = r {
                         change(&mut |a| a.error = Some(e.to_string()));
                     }
-                    let read =
-                        chars(hits.iter().map(|h| h.text.as_str())) + chars([question.as_str()]);
-                    let _ = tx.send(Msg::Answered(read, written));
+                    let _ = tx.send(Msg::Answered(answerer.used()));
                 }
             }
             change(&mut |a| a.done = true);

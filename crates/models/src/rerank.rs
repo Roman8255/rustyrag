@@ -35,6 +35,10 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Reran
 }
 
 impl Reranker for Local {
+    fn pair_tokens(&self, question: &str, passage: &str) -> anyhow::Result<u64> {
+        crate::embed::count(&self.0.tokenizer, (question, passage))
+    }
+
     fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>> {
         let texts: Vec<&str> = passages.iter().map(String::as_str).collect();
         let found = self.0.rerank(question, &texts, false, Some(BATCH))?;

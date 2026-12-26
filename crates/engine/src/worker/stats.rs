@@ -27,14 +27,10 @@ fn now() -> i64 {
 }
 
 /// Failing to count never gets in the way of the work itself.
-fn counted<T>(result: anyhow::Result<T>) -> Option<T> {
+pub(super) fn counted<T>(result: anyhow::Result<T>) -> Option<T> {
     result
         .map_err(|e| eprintln!("could not count for the statistics: {e}"))
         .ok()
-}
-
-pub(super) fn chars<'a>(texts: impl IntoIterator<Item = &'a str>) -> u64 {
-    texts.into_iter().map(|t| t.chars().count() as u64).sum()
 }
 
 /// Bytes of the files under `path`. Links are not followed.
@@ -56,7 +52,33 @@ fn size_of(path: &Path, depth: u32) -> u64 {
     })
 }
 
+/// Passages counted at a time.
+const COUNT_STEP: usize = 512;
+
 impl Worker {
+    /// Count the tokens of passages not counted yet, a step at a time. A model that cannot be
+    /// started is noted as broken and not tried again.
+    pub(super) fn count_passages(&mut self, model: &str) {
+        let Some(left) = counted(self.store.uncounted_passages(COUNT_STEP)) else {
+            return;
+        };
+        if left.is_empty() {
+            return;
+        }
+        let e = match self.embedder(model) {
+            Ok(e) => e,
+            Err(error) => {
+                self.errors.insert(model.into(), error.to_string());
+                return;
+            }
+        };
+        let counts: Vec<(i64, u64)> = left
+            .iter()
+            .filter_map(|(id, text)| Some((*id, counted(e.text_tokens(text))?)))
+            .collect();
+        counted(self.store.set_passage_tokens(model, &counts));
+    }
+
     pub(super) fn tally(&mut self, what: Counter, n: u64) {
         counted(self.store.count(what, n));
     }
@@ -139,6 +161,18 @@ impl Worker {
             .map(|f| size_of(&self.dir.join(f), 0))
             .sum();
         stats.models_bytes = size_of(&self.dir.join("models"), 0);
-        lock(&self.view).stats = Some(Arc::new(stats));
+        let uncounted = stats.stored_counted < stats.passages;
+        // the first numbers are shown before a model is started for the counting
+        let shown = lock(&self.view).stats.replace(Arc::new(stats)).is_some();
+        // a library prepared before tokens were counted is counted while the page is open
+        if shown && uncounted {
+            if let Some(model) = self
+                .active_models()
+                .into_iter()
+                .find(|m| !self.errors.contains_key(m))
+            {
+                self.count_passages(&model);
+            }
+        }
     }
 }

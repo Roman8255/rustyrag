@@ -385,7 +385,13 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let all = ui.available_width();
-            let width = (all - 56.0).min(860.0);
+            // text pages are a readable column; the dashboard uses the width it gets
+            let widest = if st.page == Page::Analytics {
+                1180.0
+            } else {
+                860.0
+            };
+            let width = (all - 56.0).min(widest);
             ui.horizontal(|ui| {
                 ui.add_space((all - width) / 2.0);
                 ui.vertical(|ui| {

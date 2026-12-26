@@ -460,3 +460,31 @@ fn slovak_question_is_answered_with_a_citation() {
         assert!(again.contains("14"), "{}: {again}", m.id);
     }
 }
+
+#[test]
+fn tokens_are_counted_with_special_tokens_and_cut_at_the_longest_input() {
+    let json = br#"{
+        "version": "1.0",
+        "truncation": {"direction": "Right", "max_length": 5, "strategy": "LongestFirst", "stride": 0},
+        "padding": null,
+        "added_tokens": [
+            {"id": 0, "content": "<s>", "single_word": false, "lstrip": false, "rstrip": false, "normalized": false, "special": true},
+            {"id": 1, "content": "</s>", "single_word": false, "lstrip": false, "rstrip": false, "normalized": false, "special": true}
+        ],
+        "normalizer": null,
+        "pre_tokenizer": {"type": "Whitespace"},
+        "post_processor": {"type": "TemplateProcessing",
+            "single": [{"SpecialToken": {"id": "<s>", "type_id": 0}}, {"Sequence": {"id": "A", "type_id": 0}}, {"SpecialToken": {"id": "</s>", "type_id": 0}}],
+            "pair": [{"SpecialToken": {"id": "<s>", "type_id": 0}}, {"Sequence": {"id": "A", "type_id": 0}}, {"SpecialToken": {"id": "</s>", "type_id": 0}}, {"Sequence": {"id": "B", "type_id": 0}}, {"SpecialToken": {"id": "</s>", "type_id": 0}}],
+            "special_tokens": {"<s>": {"id": "<s>", "ids": [0], "tokens": ["<s>"]}, "</s>": {"id": "</s>", "ids": [1], "tokens": ["</s>"]}}},
+        "decoder": null,
+        "model": {"type": "WordLevel", "vocab": {"<s>": 0, "</s>": 1, "[UNK]": 2, "a": 3}, "unk_token": "[UNK]"}
+    }"#;
+    let t = tokenizers::from_bytes(json).unwrap();
+    assert_eq!(crate::embed::count(&t, "").unwrap(), 2);
+    assert_eq!(crate::embed::count(&t, "a a").unwrap(), 4);
+    assert_eq!(crate::embed::count(&t, "a a a a a a a a").unwrap(), 5);
+    assert_eq!(crate::embed::count(&t, ("a", "a")).unwrap(), 5);
+    // stored text is counted whole, without the special tokens
+    assert_eq!(crate::embed::count_whole(&t, "a a a a a a a a").unwrap(), 8);
+}

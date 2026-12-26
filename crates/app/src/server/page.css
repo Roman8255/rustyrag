@@ -20,6 +20,7 @@ nav button.on { background: var(--selected); color: var(--blue); }
 nav .language { margin-top: auto; color: var(--ink2); }
 main { flex: 1; min-width: 0; padding: 24px 28px; }
 section, .notice { max-width: 860px; }
+#analytics { max-width: 1180px; }
 h1 { font-size: 24px; margin: 0 0 16px; }
 h2 { font-size: 16px; margin: 0 0 8px; }
 button, select, input { font: inherit; color: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--subtle); padding: 7px 14px; }
@@ -58,14 +59,40 @@ progress { width: 160px; accent-color: var(--blue); }
 }
 
 /* the Analytics page */
-.tiles { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 12px; }
-.tiles strong { font-size: 22px; }
-.bar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 120px; gap: 12px; align-items: center; margin: 4px 0; overflow-wrap: anywhere; }
-.track { height: 12px; border-radius: 4px; background: var(--subtle); overflow: hidden; }
-.fill { display: block; height: 100%; background: var(--blue); }
+/* Analytics: number tiles, then cards two by two */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tiles .card { margin: 0; }
+.tiles strong { font-size: 28px; line-height: 1.2; }
+.figures { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.figures strong { font-size: 20px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.cards .card { margin: 0; min-width: 0; }
+.card h2 { margin-top: 0; }
+@media (max-width: 1000px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bars { display: grid; grid-template-columns: fit-content(55%) minmax(0, 1fr); gap: 4px 10px; align-items: center; overflow-wrap: anywhere; font-size: 14px; }
+.track { display: flex; align-items: center; gap: 8px; }
+.track .muted { white-space: nowrap; }
+.fill { flex: none; height: 12px; border-radius: 4px; background: var(--blue); }
 .fill.good { background: var(--ok); }
-.fill.poor { background: var(--bad); }
-.columns { display: flex; align-items: flex-end; gap: 3px; height: 90px; border-bottom: 1px solid var(--border); }
-.columns > span { flex: 1; max-width: 46px; height: 100%; display: flex; align-items: flex-end; }
-.columns > span > span { width: 100%; background: var(--blue); border-radius: 3px 3px 0 0; }
-.ends { display: flex; justify-content: space-between; font-size: 12px; }
+.ringrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.donut { width: 140px; height: 140px; flex: none; border-radius: 50%; display: grid; place-items: center; }
+.donut > div { width: 104px; height: 104px; border-radius: 50%; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; text-align: center; }
+.donut strong { font-size: 27px; }
+.donut span { font-size: 12px; }
+.legend { display: grid; gap: 4px; font-size: 14px; }
+.legend > div { display: flex; align-items: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.stacked { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; background: var(--subtle); margin-bottom: 10px; }
+span.ok, .dot.ok { background: var(--ok); }
+span.blue, .dot.blue { background: var(--blue); }
+span.warn, .dot.warn { background: var(--warn); }
+span.bad, .dot.bad { background: var(--bad); }
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; font-size: 12px; }
+.axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; height: 120px; margin-top: 18px; line-height: 0; }
+.plot { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 18px; background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 60px); border-bottom: 1px solid var(--border); }
+.plot > div { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.plot > div > span { position: relative; width: 70%; max-width: 34px; background: var(--blue); border-radius: 3px 3px 0 0; }
+.plot b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: normal; }
+.under { display: flex; justify-content: space-between; margin-top: 2px; }
+.empty { text-align: center; padding: 40px 16px; }

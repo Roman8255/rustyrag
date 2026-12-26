@@ -75,7 +75,11 @@ fn indexing_searching_marking_and_answering_are_counted() {
     });
     let s = stats("typed", &|s| s.question_tokens > 0);
     assert_eq!(s.searches, 0);
-    assert!(s.indexed_tokens > 0 && s.stored_tokens > 0);
+    // the stand-ins read words: 7 and 8 in the two files, and 2 more for each text a model reads
+    assert_eq!((s.stored_tokens, s.stored_counted), (15, 2));
+    assert_eq!(s.stored_by, [FAKE_EMBED_A]);
+    assert_eq!(s.indexed_tokens, 19);
+    assert_eq!(s.question_tokens, 3);
     assert_eq!(s.sorting_tokens, 0, "typing is not sorted");
     assert_eq!(s.models[0].id, FAKE_EMBED_A);
     assert_eq!(
@@ -101,7 +105,8 @@ fn indexing_searching_marking_and_answering_are_counted() {
     let number = v.search.number;
     let s = stats("one search", &|s| s.searches == 1);
     assert_eq!(s.sorted, 1);
-    assert!(s.sorting_tokens > 0);
+    // three words of the question with each passage, and three special tokens
+    assert_eq!(s.sorting_tokens, 15 + 2 * (3 + 3));
     assert_eq!(s.recent_ms.len(), 1);
     // a stale mark does nothing; the second result, then "not here" instead of it
     e.send(Cmd::Mark {
@@ -132,7 +137,9 @@ fn indexing_searching_marking_and_answering_are_counted() {
 
     e.send(Cmd::Ask);
     let s = stats("answer", &|s| s.answers == 1);
-    assert!(s.answer_read_tokens > 0 && s.answer_written_tokens > 0);
+    // the question and both passages
+    assert_eq!(s.answer_read_tokens, 3 + 15);
+    assert!(s.answer_written_tokens > 2);
 
     e.send(Cmd::ForgetStats);
     let s = stats("erased", &|s| s.searches == 0 && s.marks.total() == 0);

@@ -1,14 +1,6 @@
 //! The numbers of the Analytics page, as the store counts them and the pages draw them.
 use serde::Serialize;
 
-/// Letters that make one token, on average. A rough figure: the models do not tell, and Slovak
-/// takes more tokens than English. Every number made with it is shown as an estimate.
-pub const CHARS_PER_TOKEN: u64 = 3;
-
-pub fn tokens(chars: u64) -> u64 {
-    chars.div_ceil(CHARS_PER_TOKEN)
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Stats {
     pub documents: u64,
@@ -19,8 +11,11 @@ pub struct Stats {
     /// Size on disk of the database (with its journal) and of the downloaded models.
     pub database_bytes: u64,
     pub models_bytes: u64,
-    /// All token numbers are estimates, see [`CHARS_PER_TOKEN`].
+    /// Tokens of the passages' text, counted with the tokenizer of the models in
+    /// [`Stats::stored_by`], for [`Stats::stored_counted`] of the passages.
     pub stored_tokens: u64,
+    pub stored_counted: u64,
+    pub stored_by: Vec<String>,
     pub indexed_tokens: u64,
     pub question_tokens: u64,
     pub sorting_tokens: u64,

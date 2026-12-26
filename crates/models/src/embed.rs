@@ -116,7 +116,67 @@ impl Local {
     }
 }
 
+/// Tokens of one text (or question and passage) as the model gets it: the tokenizer adds the
+/// special tokens and cuts at the longest input. Padding is not counted.
+pub(crate) fn count(
+    tokenizer: &tokenizers::Tokenizer,
+    input: impl Into<tokenizers::Inputs>,
+) -> anyhow::Result<u64> {
+    count_with(tokenizer, input, &Default::default())
+}
+
+/// The same with no cut at the longest input: how long a stored text is as a whole.
+pub(crate) fn count_whole(tokenizer: &tokenizers::Tokenizer, text: &str) -> anyhow::Result<u64> {
+    let options = tokenizers::EncodeOptions::default().without_truncation();
+    // what an empty text gets is the special tokens alone
+    let all = count_with(tokenizer, text, &options)?;
+    Ok(all.saturating_sub(count_with(tokenizer, "", &options)?))
+}
+
+fn count_with(
+    tokenizer: &tokenizers::Tokenizer,
+    input: impl Into<tokenizers::Inputs>,
+    options: &tokenizers::EncodeOptions,
+) -> anyhow::Result<u64> {
+    let out = tokenizer
+        .encode(input, options)
+        .wait()
+        .map_err(|e| anyhow::anyhow!("could not count tokens: {e}"))?;
+    let n = out.first().map_or(0, |e| {
+        e.attention_mask()
+            .map_or(e.len(), |m| m.iter().filter(|&&x| x != 0).count())
+    });
+    Ok(n as u64)
+}
+
+impl Local {
+    fn tokenizer(&self) -> &tokenizers::Tokenizer {
+        match &self.engine {
+            Engine::E5(e5) => &e5.tokenizer,
+            Engine::Bge(bge) => &bge.tokenizer,
+        }
+    }
+}
+
 impl Embedder for Local {
+    fn passage_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        count(
+            self.tokenizer(),
+            prefixed(self.id, Role::Passage, text).as_str(),
+        )
+    }
+
+    fn query_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        count(
+            self.tokenizer(),
+            prefixed(self.id, Role::Query, text).as_str(),
+        )
+    }
+
+    fn text_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        count_whole(self.tokenizer(), text)
+    }
+
     fn id(&self) -> &str {
         self.id
     }
