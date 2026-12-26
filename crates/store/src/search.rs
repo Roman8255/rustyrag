@@ -6,7 +6,7 @@ use rustyrag_core::{Hit, WORDS};
 use std::collections::HashMap;
 
 /// The usual constant of reciprocal rank fusion.
-const K: f32 = 60.0;
+const K: f32 = 10.0;
 
 /// Each list keeps at least this many passages (more for a large `limit`).
 const DEPTH: usize = 50;
@@ -31,16 +31,40 @@ pub(crate) fn search(
         lists.push((WORDS, by_words(&tx, &query, depth)?));
     }
 
+    let k = std::env::var("RUSTYRAG_K")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(K);
+    // the best few of every list stay in, whatever the other lists think of them: a sentence that
+    // only one way of searching finds would otherwise be pushed out by passages all of them half like
+    let reserve = (limit / lists.len().max(1) / if limit >= 20 { 1 } else { 2 }).max(1);
+    let mut reserved = std::collections::HashSet::new();
     let mut merged: HashMap<i64, (f32, Vec<String>)> = HashMap::new();
     for (name, ids) in lists {
         for (rank, id) in ids.into_iter().enumerate() {
             let entry = merged.entry(id).or_default();
-            entry.0 += 1.0 / (K + rank as f32 + 1.0);
+            entry.0 += 1.0 / (k + rank as f32 + 1.0);
+            if rank < reserve {
+                reserved.insert(id);
+            }
             entry.1.push(name.to_string());
         }
     }
     let mut ranked: Vec<_> = merged.into_iter().collect();
     ranked.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0).then(a.0.cmp(&b.0)));
+    // the reserved ones take the last places when their score would not have brought them in
+    let mut late: Vec<_> = ranked.split_off(limit.min(ranked.len()));
+    late.retain(|r| reserved.contains(&r.0));
+    let keep = limit.saturating_sub(late.len()).min(ranked.len());
+    let mut rest = ranked.split_off(keep);
+    let (needed, spare): (Vec<_>, Vec<_>) = rest.drain(..).partition(|r| reserved.contains(&r.0));
+    ranked.extend(needed);
+    // early enough to be read by a sorting model short of time: every other place after the first few
+    for (n, one) in late.into_iter().enumerate() {
+        ranked.insert((4 + 2 * n).min(ranked.len()), one);
+    }
+    // the others stay in line, for places freed by copies of the same text
+    ranked.extend(spare);
 
     let mut load = tx.prepare_cached(
         "SELECT c.doc, d.name, c.page, c.label, c.text FROM chunks c JOIN documents d ON d.id = c.doc WHERE c.id = ?1",

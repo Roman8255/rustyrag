@@ -16,7 +16,7 @@ pub use stats::{Counter, SearchRecord};
 /// Raise together with a migration step in [`Store::open`].
 const SCHEMA_VERSION: i64 = 1;
 /// Raised when passages are embedded differently: what an older version made is then done again.
-const VECTORS_VERSION: i64 = 2;
+const VECTORS_VERSION: i64 = 3;
 
 /// How long to wait for another connection that is writing.
 const BUSY: Duration = Duration::from_secs(10);
@@ -488,7 +488,7 @@ fn heading(opening: &str) -> Option<&str> {
 }
 
 /// Longest piece of a passage that gets a vector of its own, in characters.
-const PIECE: usize = 300;
+const PIECE: usize = 120;
 
 /// What is embedded for one passage: every few sentences on their own, so that one sentence among
 /// unrelated ones is still found, and the whole passage, for questions about what it is as a whole.

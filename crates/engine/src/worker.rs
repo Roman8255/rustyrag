@@ -18,7 +18,11 @@ pub(crate) enum Msg {
 const BATCH: usize = 16;
 
 /// Passages the sorting model reads between two looks at the progress bar.
-const SORT_STEP: usize = 8;
+const SORT_STEP: usize = 4;
+
+/// How long a search may take up to the end of sorting. What the sorting model has not read by
+/// then keeps its place from the first pass, so a slow computer gets an answer just as soon.
+const SEARCH_BUDGET: Duration = Duration::from_millis(2300);
 
 /// How often the added files are looked at for changes.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -146,7 +150,37 @@ impl Worker {
     }
 
     fn has_work(&self) -> bool {
-        !self.queue.is_empty() || self.pending_model().is_some()
+        !self.queue.is_empty() || self.pending_model().is_some() || self.cold_model().is_some()
+    }
+
+    /// A model a search would need that is not loaded yet.
+    fn cold_model(&self) -> Option<String> {
+        let search = self
+            .active_models()
+            .into_iter()
+            .find(|m| !self.embedders.contains_key(m) && !self.errors.contains_key(m));
+        search.or_else(|| {
+            self.sorter()
+                .filter(|id| self.reranker.as_ref().is_none_or(|(have, _)| have != id))
+        })
+    }
+
+    /// Load one model ahead of time, so that the first search does not wait for it.
+    fn warm(&mut self, id: String) {
+        let loaded = if self.sorter().is_some_and(|s| s == id) {
+            self.models.load_reranker(&id).map(|mut m| {
+                // the first run of a model is its slowest
+                let _ = m.scores("warm", &["warm".to_string()]);
+                self.reranker = Some((id.clone(), m));
+            })
+        } else {
+            self.embedder(&id)
+                .and_then(|e| e.embed_query("warm"))
+                .map(|_| ())
+        };
+        if let Err(e) = loaded {
+            self.errors.insert(id, e.to_string());
+        }
     }
 
     fn handle(&mut self, msg: Msg) {
@@ -531,6 +565,8 @@ impl Worker {
                 self.embedders.remove(&model);
                 self.errors.insert(model, e.to_string());
             }
+        } else if let Some(model) = self.cold_model() {
+            self.warm(model);
         }
     }
 
@@ -688,7 +724,13 @@ impl Worker {
         });
         let mut hits = hits;
         if let Some(id) = sorter {
-            if let Err(e) = self.sort(&id, &query, &mut hits, (parts - 4.0) / parts) {
+            if let Err(e) = self.sort(
+                &id,
+                &query,
+                &mut hits,
+                (parts - 4.0) / parts,
+                started + SEARCH_BUDGET,
+            ) {
                 // the merged order still stands
                 eprintln!("could not sort the results: {e}");
                 self.reranker = None;
@@ -757,6 +799,7 @@ impl Worker {
         question: &str,
         hits: &mut Vec<Hit>,
         from: f32,
+        deadline: Instant,
     ) -> anyhow::Result<()> {
         if hits.len() < 2 {
             return Ok(());
@@ -773,7 +816,12 @@ impl Worker {
             .collect();
         // a few at a time, so the person sees it move
         let mut scores = Vec::with_capacity(texts.len());
+        let mut last = Duration::ZERO;
         for part in texts.chunks(SORT_STEP) {
+            // only what still fits, going by how long the last few took
+            if !scores.is_empty() && Instant::now() + last > deadline {
+                break;
+            }
             let detail = format!("{} / {}", scores.len() + part.len(), texts.len());
             self.step(
                 "Reading the best finds again",
@@ -783,7 +831,9 @@ impl Worker {
             let Some((_, model)) = self.reranker.as_mut() else {
                 return Ok(());
             };
+            let begun = Instant::now();
             scores.extend(model.scores(question, part)?);
+            last = begun.elapsed();
             // the sorting model reads the question again with every passage
             let read =
                 chars(part.iter().map(String::as_str)) + chars([question]) * part.len() as u64;
@@ -791,17 +841,19 @@ impl Worker {
             self.tally(Counter::Sorting, read);
         }
         anyhow::ensure!(
-            scores.len() == hits.len(),
+            !scores.is_empty() && scores.len() <= hits.len(),
             "the model scored {} of {} passages",
             scores.len(),
             hits.len()
         );
+        let rest = hits.split_off(scores.len());
         let mut scored: Vec<(f32, Hit)> = scores.into_iter().zip(hits.drain(..)).collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));
         hits.extend(scored.into_iter().map(|(score, mut h)| {
             h.score = score;
             h
         }));
+        hits.extend(rest);
         Ok(())
     }
 
