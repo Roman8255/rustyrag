@@ -34,6 +34,8 @@ pub enum Cmd {
     ForgetHistory,
     /// Look now whether added files were changed since (also done every few seconds).
     CheckFiles,
+    /// Work out the vectors of every passage again.
+    Reindex,
     /// Write an answer to the last search from its passages.
     Ask,
     StopAnswer,

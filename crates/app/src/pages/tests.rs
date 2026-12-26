@@ -241,6 +241,7 @@ fn every_page_draws_and_speaks_slovak() {
 
 /// One window that lives across frames, so typing and clicking work.
 struct Window {
+    height: f32,
     ctx: egui::Context,
     st: UiState,
     view: View,
@@ -256,6 +257,7 @@ impl Window {
             st: UiState::default(),
             view,
             texts: Vec::new(),
+            height: 800.0,
         };
         w.frame(vec![]);
         w.frame(vec![]);
@@ -266,7 +268,7 @@ impl Window {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                [1200.0, 800.0].into(),
+                [1200.0, self.height].into(),
             )),
             events,
             ..Default::default()
@@ -461,4 +463,16 @@ fn a_pause_in_typing_searches_once() {
         matches!(&found[..], [Cmd::Typing { query, .. }] if query == "nájom"),
         "{found:?}"
     );
+}
+
+#[test]
+fn settings_offer_every_model_and_tidying_up() {
+    let mut w = Window::new(full());
+    w.st.page = Page::Settings;
+    w.height = 3000.0;
+    w.frame(vec![]);
+    let out = w.click("Forget recent searches");
+    assert!(matches!(&out[..], [Cmd::ForgetHistory]), "{out:?}");
+    let out = w.click("Prepare all documents again");
+    assert!(matches!(&out[..], [Cmd::Reindex]), "{out:?}");
 }

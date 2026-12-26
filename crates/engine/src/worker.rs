@@ -239,6 +239,18 @@ impl Worker {
             Cmd::CheckFiles => {
                 self.check_files();
             }
+            Cmd::Reindex => {
+                self.errors.clear();
+                let ids: Vec<&str> = self.models.catalog().iter().map(|m| m.id).collect();
+                for id in ids {
+                    if let Err(e) = self.store.remove_vectors(id) {
+                        eprintln!("could not start over: {e}");
+                    }
+                }
+                if let Ok(documents) = self.store.documents(&[]) {
+                    self.batch = documents.iter().rev().map(|d| d.id).collect();
+                }
+            }
             Cmd::Ask => self.ask(),
             Cmd::StopAnswer => {
                 self.answering.fetch_add(1, Ordering::SeqCst);
