@@ -1,0 +1,95 @@
+//! Ties files, database and models together on background threads.
+//! The window and the web server only send [`Cmd`]s and read [`View`].
+use rustyrag_core::{Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem, Settings, WORDS};
+use rustyrag_store::Store;
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+#[derive(Debug, Clone)]
+pub enum Cmd {
+    /// Files or folders. Copies are kept in the library.
+    Add(Vec<PathBuf>),
+    Remove(i64),
+    Retry(i64),
+    /// `models` and `words` are the filter of this one search.
+    Search { query: String, models: Vec<String>, words: bool },
+    /// Write an answer to the last search from its passages.
+    Ask,
+    StopAnswer,
+    Download(String),
+    CancelDownload(String),
+    RemoveModel(String),
+    Settings(Settings),
+    DismissNotice,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModelState {
+    pub info: ModelInfo,
+    pub installed: bool,
+    /// `(done, total)` bytes while downloading.
+    pub downloading: Option<(u64, u64)>,
+    /// `(passages indexed, all passages)` for a search model in use.
+    pub indexed: (u32, u32),
+    /// Technical reason of the last failed download or load.
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Answer {
+    pub text: String,
+    pub done: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SearchState {
+    pub query: String,
+    pub searching: bool,
+    pub hits: Vec<Hit>,
+    /// Model ids (and `words`) that took part.
+    pub used: Vec<String>,
+    /// Chosen models that have not indexed everything yet.
+    pub partial: Vec<String>,
+    pub answer: Option<Answer>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct View {
+    pub documents: Vec<Document>,
+    pub models: Vec<ModelState>,
+    pub settings: Settings,
+    pub search: SearchState,
+    /// A short English message for the user (translation key), e.g. after adding files.
+    pub notice: Option<String>,
+    /// Work is waiting or running.
+    pub busy: bool,
+}
+
+mod worker;
+
+pub struct Engine {
+    tx: Sender<worker::Msg>,
+    view: Arc<Mutex<View>>,
+}
+
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+impl Engine {
+    /// `wake` is called whenever [`View`] changed.
+    pub fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) -> anyhow::Result<Engine> {
+        worker::start(dir, models, wake)
+    }
+
+    pub fn send(&self, cmd: Cmd) {
+        let _ = self.tx.send(worker::Msg::Cmd(cmd));
+    }
+
+    pub fn view(&self) -> View {
+        self.view.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}

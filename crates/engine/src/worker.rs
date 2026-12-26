@@ -1,0 +1,473 @@
+use super::*;
+
+pub(crate) enum Msg {
+    Cmd(Cmd),
+    Progress(String, u64, u64),
+    Downloaded(String, Result<(), String>),
+    Changed,
+}
+
+/// Passages handed to a model at once: small, so a search never waits long.
+const BATCH: usize = 16;
+
+type Cached<T> = Arc<Mutex<Option<(String, Box<T>)>>>;
+
+struct Worker {
+    dir: PathBuf,
+    models: Arc<dyn ModelProvider>,
+    store: Store,
+    view: Arc<Mutex<View>>,
+    wake: Wake,
+    tx: Sender<Msg>,
+    settings: Settings,
+    embedders: HashMap<String, Box<dyn Embedder>>,
+    /// Models that failed; not tried again until something changes.
+    errors: HashMap<String, String>,
+    downloads: HashMap<String, ((u64, u64), Arc<std::sync::atomic::AtomicBool>)>,
+    queue: VecDeque<i64>,
+    answerer: Cached<dyn Answerer>,
+    /// Number of the answer being written; anything older stops.
+    answering: Arc<AtomicU64>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) -> anyhow::Result<Engine> {
+    std::fs::create_dir_all(dir.join("files"))?;
+    let store = Store::open(&dir.join("library.db"))?;
+    let view = Arc::new(Mutex::new(View::default()));
+    let (tx, rx) = channel();
+    let mut w = Worker {
+        settings: Settings::load(&dir),
+        dir,
+        models,
+        store,
+        view: view.clone(),
+        wake,
+        tx: tx.clone(),
+        embedders: HashMap::new(),
+        errors: HashMap::new(),
+        downloads: HashMap::new(),
+        queue: VecDeque::new(),
+        answerer: Arc::new(Mutex::new(None)),
+        answering: Arc::new(AtomicU64::new(0)),
+    };
+    // files whose reading was interrupted last time
+    for d in w.store.documents(&[])? {
+        if matches!(d.status, DocStatus::Waiting | DocStatus::Reading) {
+            w.queue.push_back(d.id);
+        }
+    }
+    w.publish();
+    std::thread::Builder::new().name("rustyrag-engine".into()).spawn(move || w.run(rx))?;
+    Ok(Engine { tx, view })
+}
+
+impl Worker {
+    fn run(mut self, rx: Receiver<Msg>) {
+        loop {
+            // wait when idle, only look when there is work
+            let msg = if self.has_work() {
+                match rx.try_recv() {
+                    Ok(m) => Some(m),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            } else {
+                match rx.recv() {
+                    Ok(m) => Some(m),
+                    Err(_) => return,
+                }
+            };
+            match msg {
+                Some(m) => self.handle(m),
+                None => self.work(),
+            }
+            self.publish();
+        }
+    }
+
+    fn active_models(&self) -> Vec<String> {
+        self.settings.search_models.iter().filter(|m| self.models.installed(m)).cloned().collect()
+    }
+
+    fn pending_model(&self) -> Option<String> {
+        self.active_models().into_iter().find(|m| !self.errors.contains_key(m) && self.store.coverage(m).is_ok_and(|(a, b)| a < b))
+    }
+
+    fn has_work(&self) -> bool {
+        !self.queue.is_empty() || self.pending_model().is_some()
+    }
+
+    fn handle(&mut self, msg: Msg) {
+        match msg {
+            Msg::Cmd(c) => self.command(c),
+            Msg::Progress(id, done, total) => {
+                if let Some(d) = self.downloads.get_mut(&id) {
+                    d.0 = (done, total);
+                }
+            }
+            Msg::Downloaded(id, result) => {
+                let cancelled = self.downloads.remove(&id).is_some_and(|d| d.1.load(Ordering::Relaxed));
+                match result {
+                    Ok(()) => self.enable(&id),
+                    Err(e) if !cancelled => {
+                        self.errors.insert(id, e);
+                    }
+                    Err(_) => {}
+                }
+            }
+            Msg::Changed => {}
+        }
+    }
+
+    /// A model that was just downloaded is put to use: nobody downloads one to leave it off.
+    fn enable(&mut self, id: &str) {
+        self.errors.remove(id);
+        match self.models.catalog().iter().find(|m| m.id == id).map(|m| m.kind) {
+            Some(ModelKind::Search) if !self.settings.search_models.iter().any(|m| m == id) => {
+                self.settings.search_models.push(id.into());
+            }
+            Some(ModelKind::Answer) if self.settings.answer_model.is_none() => self.settings.answer_model = Some(id.into()),
+            _ => {}
+        }
+        self.save_settings();
+    }
+
+    fn save_settings(&mut self) {
+        if let Err(e) = self.settings.save(&self.dir) {
+            eprintln!("could not save settings: {e}");
+            self.notice("Settings could not be saved.");
+        }
+    }
+
+    fn notice(&self, text: &str) {
+        lock(&self.view).notice = Some(text.into());
+    }
+
+    fn command(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Add(paths) => self.add(&paths),
+            Cmd::Remove(id) => {
+                let path = self.document(id).map(|d| d.path);
+                if let Err(e) = self.store.remove_document(id) {
+                    eprintln!("could not remove: {e}");
+                    return;
+                }
+                // only the library's own copy, never the user's file
+                if let Some(p) = path.filter(|p| p.starts_with(self.dir.join("files"))) {
+                    let _ = std::fs::remove_file(&p);
+                    if let Some(parent) = p.parent() {
+                        let _ = std::fs::remove_dir(parent);
+                    }
+                }
+                self.queue.retain(|d| *d != id);
+                lock(&self.view).search.hits.retain(|h| h.doc_id != id);
+            }
+            Cmd::Retry(id) => {
+                self.errors.clear();
+                let _ = self.store.set_status(id, &DocStatus::Waiting);
+                self.queue.push_back(id);
+            }
+            Cmd::Search { query, models, words } => self.search(query, models, words),
+            Cmd::Ask => self.ask(),
+            Cmd::StopAnswer => {
+                self.answering.fetch_add(1, Ordering::SeqCst);
+                if let Some(a) = lock(&self.view).search.answer.as_mut() {
+                    a.done = true;
+                }
+            }
+            Cmd::Download(id) => self.download(id),
+            Cmd::CancelDownload(id) => {
+                if let Some(d) = self.downloads.get(&id) {
+                    d.1.store(true, Ordering::Relaxed);
+                }
+            }
+            Cmd::RemoveModel(id) => {
+                self.embedders.remove(&id);
+                if lock_free(&self.answerer, &id).is_err() {
+                    self.notice("The model is writing an answer. Try again in a moment.");
+                    return;
+                }
+                if let Err(e) = self.models.remove(&id) {
+                    self.errors.insert(id, e.to_string());
+                    return;
+                }
+                let _ = self.store.remove_vectors(&id);
+                self.settings.search_models.retain(|m| *m != id);
+                if self.settings.answer_model.as_deref() == Some(&id) {
+                    self.settings.answer_model = None;
+                }
+                self.save_settings();
+            }
+            Cmd::Settings(s) => {
+                self.settings = s;
+                self.embedders.retain(|id, _| self.settings.search_models.contains(id));
+                self.errors.clear();
+                self.save_settings();
+            }
+            Cmd::DismissNotice => lock(&self.view).notice = None,
+        }
+    }
+
+    fn document(&self, id: i64) -> Option<Document> {
+        self.store.documents(&[]).ok()?.into_iter().find(|d| d.id == id)
+    }
+
+    fn add(&mut self, paths: &[PathBuf]) {
+        let mut files = Vec::new();
+        let mut skipped = 0u32;
+        for p in paths {
+            gather(p, p.is_dir(), 0, &mut files, &mut skipped);
+        }
+        let (mut added, mut known) = (0u32, 0u32);
+        for f in files {
+            match self.keep(&f) {
+                Ok(true) => added += 1,
+                Ok(false) => known += 1,
+                Err(e) => {
+                    eprintln!("could not add {}: {e}", f.display());
+                    skipped += 1;
+                }
+            }
+        }
+        if added == 0 && known > 0 && skipped == 0 {
+            self.notice("These files are already in the library.");
+        } else if skipped > 0 {
+            self.notice("Some files were skipped: this kind of file cannot be read.");
+        } else if added == 0 {
+            self.notice("No files to add were found.");
+        }
+    }
+
+    /// Copy a file into the library. `false` when the same content is there already.
+    fn keep(&mut self, file: &Path) -> anyhow::Result<bool> {
+        let bytes = std::fs::read(file)?;
+        let hash: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let name = file.file_name().and_then(|n| n.to_str()).ok_or_else(|| anyhow::anyhow!("no file name"))?;
+        let folder = self.dir.join("files").join(&hash[..16]);
+        let copy = folder.join(name);
+        let (id, new) = self.store.add_document(name, &copy, bytes.len() as u64, &hash)?;
+        if new {
+            std::fs::create_dir_all(&folder)?;
+            std::fs::write(&copy, &bytes)?;
+            self.queue.push_back(id);
+        }
+        Ok(new)
+    }
+
+    fn work(&mut self) {
+        if let Some(id) = self.queue.pop_front() {
+            self.read(id);
+        } else if let Some(model) = self.pending_model() {
+            if let Err(e) = self.index(&model) {
+                self.embedders.remove(&model);
+                self.errors.insert(model, e.to_string());
+            }
+        }
+    }
+
+    fn read(&mut self, id: i64) {
+        let Some(doc) = self.document(id) else { return };
+        let _ = self.store.set_status(id, &DocStatus::Reading);
+        self.publish();
+        let result = if doc.path.exists() { rustyrag_ingest::extract(&doc.path) } else { Err(Problem::Missing) };
+        let outcome = result.and_then(|pages| {
+            let chunks = rustyrag_ingest::chunk(&pages);
+            if chunks.is_empty() {
+                return Err(Problem::NoText);
+            }
+            self.store.set_chunks(id, &chunks).map_err(|e| Problem::Unreadable(e.to_string()))
+        });
+        if let Err(p) = outcome {
+            let _ = self.store.set_status(id, &DocStatus::Failed(p));
+        }
+    }
+
+    fn embedder(&mut self, id: &str) -> anyhow::Result<&mut Box<dyn Embedder>> {
+        if !self.embedders.contains_key(id) {
+            let e = self.models.load_embedder(id)?;
+            self.embedders.insert(id.into(), e);
+        }
+        self.embedders.get_mut(id).ok_or_else(|| anyhow::anyhow!("model not loaded"))
+    }
+
+    fn index(&mut self, model: &str) -> anyhow::Result<()> {
+        let batch = self.store.missing_vectors(model, BATCH)?;
+        let (ids, texts): (Vec<i64>, Vec<String>) = batch.into_iter().unzip();
+        let vectors = self.embedder(model)?.embed_passages(&texts)?;
+        anyhow::ensure!(vectors.len() == ids.len(), "the model returned {} vectors for {} passages", vectors.len(), ids.len());
+        self.store.put_vectors(model, &ids.into_iter().zip(vectors).collect::<Vec<_>>())
+    }
+
+    fn search(&mut self, query: String, models: Vec<String>, words: bool) {
+        self.answering.fetch_add(1, Ordering::SeqCst);
+        let query = query.trim().to_string();
+        if query.is_empty() {
+            lock(&self.view).search = SearchState::default();
+            return;
+        }
+        lock(&self.view).search = SearchState { query: query.clone(), searching: true, ..Default::default() };
+        (self.wake)();
+        let (mut vectors, mut used, mut partial) = (Vec::new(), Vec::new(), Vec::new());
+        let provider = self.models.clone();
+        for id in models.into_iter().filter(|m| provider.installed(m)) {
+            match self.embedder(&id).and_then(|e| e.embed_query(&query)) {
+                Ok(v) => {
+                    if self.store.coverage(&id).is_ok_and(|(a, b)| a < b) {
+                        partial.push(id.clone());
+                    }
+                    used.push(id.clone());
+                    vectors.push((id, v));
+                }
+                Err(e) => {
+                    self.errors.insert(id, e.to_string());
+                }
+            }
+        }
+        // with no model to go by, words are all there is
+        let words = words || vectors.is_empty();
+        if words {
+            used.push(WORDS.into());
+        }
+        let hits = self.store.search(words.then_some(query.as_str()), &vectors, self.settings.results);
+        let hits = hits.unwrap_or_else(|e| {
+            eprintln!("search failed: {e}");
+            self.notice("The search failed.");
+            Vec::new()
+        });
+        lock(&self.view).search = SearchState { query, searching: false, hits, used, partial, answer: None };
+    }
+
+    fn ask(&mut self) {
+        let (question, hits) = {
+            let v = lock(&self.view);
+            (v.search.query.clone(), v.search.hits.clone())
+        };
+        let Some(id) = self.settings.answer_model.clone().filter(|m| self.models.installed(m)) else { return };
+        if hits.is_empty() {
+            return;
+        }
+        let number = self.answering.fetch_add(1, Ordering::SeqCst) + 1;
+        lock(&self.view).search.answer = Some(Answer::default());
+        let (current, cached, view, wake, tx, models) =
+            (self.answering.clone(), self.answerer.clone(), self.view.clone(), self.wake.clone(), self.tx.clone(), self.models.clone());
+        std::thread::spawn(move || {
+            let live = || current.load(Ordering::SeqCst) == number;
+            let change = |f: &mut dyn FnMut(&mut Answer)| {
+                let mut v = lock(&view);
+                if let (true, Some(a)) = (live(), v.search.answer.as_mut()) {
+                    f(a);
+                }
+                drop(v);
+                wake();
+            };
+            let mut slot = lock(&cached);
+            if slot.as_ref().is_none_or(|(have, _)| *have != id) {
+                *slot = None;
+                match models.load_answerer(&id) {
+                    Ok(a) => *slot = Some((id, a)),
+                    Err(e) => change(&mut |a| a.error = Some(e.to_string())),
+                }
+            }
+            if let Some((_, answerer)) = slot.as_mut() {
+                if live() {
+                    let r = answerer.answer(&question, &hits, &mut |piece| {
+                        change(&mut |a| a.text.push_str(piece));
+                        live()
+                    });
+                    if let Err(e) = r {
+                        change(&mut |a| a.error = Some(e.to_string()));
+                    }
+                }
+            }
+            change(&mut |a| a.done = true);
+            let _ = tx.send(Msg::Changed);
+        });
+    }
+
+    fn download(&mut self, id: String) {
+        if self.downloads.contains_key(&id) || self.models.installed(&id) {
+            return;
+        }
+        self.errors.remove(&id);
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.downloads.insert(id.clone(), ((0, 0), cancel.clone()));
+        let (models, tx, wake) = (self.models.clone(), self.tx.clone(), self.wake.clone());
+        std::thread::spawn(move || {
+            let mut last = 0u64;
+            let result = models.download(&id, &mut |done, total| {
+                // not more than a few hundred messages for a download
+                if done == total || done.saturating_sub(last) >= total / 400 {
+                    last = done;
+                    let _ = tx.send(Msg::Progress(id.clone(), done, total));
+                    wake();
+                }
+                !cancel.load(Ordering::Relaxed)
+            });
+            let _ = tx.send(Msg::Downloaded(id, result.map_err(|e| e.to_string())));
+            wake();
+        });
+    }
+
+    fn publish(&mut self) {
+        let active = self.active_models();
+        let documents = self.store.documents(&active).unwrap_or_else(|e| {
+            eprintln!("could not list documents: {e}");
+            Vec::new()
+        });
+        let models = self
+            .models
+            .catalog()
+            .into_iter()
+            .map(|info| ModelState {
+                installed: self.models.installed(info.id),
+                downloading: self.downloads.get(info.id).map(|d| d.0),
+                indexed: if active.iter().any(|m| m == info.id) { self.store.coverage(info.id).unwrap_or_default() } else { (0, 0) },
+                error: self.errors.get(info.id).cloned(),
+                info,
+            })
+            .collect();
+        let busy = self.has_work() || !self.downloads.is_empty();
+        {
+            let mut v = lock(&self.view);
+            v.documents = documents;
+            v.models = models;
+            v.settings = self.settings.clone();
+            v.busy = busy;
+        }
+        (self.wake)();
+    }
+}
+
+/// Forget a loaded answering model before its file is removed; an error when it is at work.
+fn lock_free(cached: &Cached<dyn Answerer>, id: &str) -> Result<(), ()> {
+    let mut slot = cached.try_lock().map_err(|_| ())?;
+    if slot.as_ref().is_some_and(|(have, _)| have == id) {
+        *slot = None;
+    }
+    Ok(())
+}
+
+/// Files under `path`. In a folder, hidden files and unknown kinds are passed over quietly.
+fn gather(path: &Path, in_folder: bool, depth: u32, out: &mut Vec<PathBuf>, skipped: &mut u32) {
+    if path.is_dir() {
+        if depth < 8 {
+            let Ok(entries) = std::fs::read_dir(path) else { return };
+            for e in entries.flatten() {
+                let hidden = e.file_name().to_string_lossy().starts_with('.');
+                // links are not followed: a folder must not lead out of itself
+                if !hidden && !e.file_type().is_ok_and(|t| t.is_symlink()) {
+                    gather(&e.path(), true, depth + 1, out, skipped);
+                }
+            }
+        }
+    } else if rustyrag_ingest::supported(path) {
+        out.push(path.into());
+    } else if !in_folder {
+        *skipped += 1;
+    }
+}
+
