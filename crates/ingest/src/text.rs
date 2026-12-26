@@ -10,7 +10,13 @@ pub fn decode(bytes: &[u8]) -> Result<String, Problem> {
         // UTF-16 without a mark: every other byte of plain letters is zero.
         _ => {
             let head = &bytes[..bytes.len().min(4096)];
-            let zeros = |odd: usize| head.iter().skip(odd).step_by(2).filter(|&&b| b == 0).count();
+            let zeros = |odd: usize| {
+                head.iter()
+                    .skip(odd)
+                    .step_by(2)
+                    .filter(|&&b| b == 0)
+                    .count()
+            };
             let (even, odd) = (zeros(0), zeros(1));
             if odd > head.len() / 8 && even * 4 < odd {
                 UTF_16LE

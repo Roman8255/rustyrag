@@ -22,13 +22,24 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "sk".into(), theme: 0, search_models: Vec::new(), answer_model: None, rerank: true, candidates: 40, results: 8 }
+        Settings {
+            language: "sk".into(),
+            theme: 0,
+            search_models: Vec::new(),
+            answer_model: None,
+            rerank: true,
+            candidates: 40,
+            results: 8,
+        }
     }
 }
 
 impl Settings {
     pub fn load(dir: &Path) -> Settings {
-        std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(dir.join("settings.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
@@ -47,7 +58,11 @@ mod tests {
     #[test]
     fn saved_settings_come_back_and_damage_gives_the_defaults() {
         let dir = std::env::temp_dir().join(format!("rustyrag-settings-{}", std::process::id()));
-        let s = Settings { theme: 2, search_models: vec!["a".into()], ..Default::default() };
+        let s = Settings {
+            theme: 2,
+            search_models: vec!["a".into()],
+            ..Default::default()
+        };
         s.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), s);
         std::fs::write(dir.join("settings.json"), "{").unwrap();

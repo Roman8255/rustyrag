@@ -48,16 +48,32 @@ struct Config {
 impl Config {
     fn read(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Config> {
         let listen = match args.iter().position(|a| a == "--listen") {
-            Some(i) => args.get(i + 1).cloned().ok_or_else(|| anyhow::anyhow!("--listen needs an address, like {DEFAULT_LISTEN}"))?,
-            None => env("RUSTYRAG_LISTEN").filter(|v| !v.is_empty()).unwrap_or_else(|| DEFAULT_LISTEN.into()),
+            Some(i) => args.get(i + 1).cloned().ok_or_else(|| {
+                anyhow::anyhow!("--listen needs an address, like {DEFAULT_LISTEN}")
+            })?,
+            None => env("RUSTYRAG_LISTEN")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| DEFAULT_LISTEN.into()),
         };
         let password = env("RUSTYRAG_PASSWORD").filter(|v| !v.is_empty());
-        let allowed_hosts = env("RUSTYRAG_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect();
+        let allowed_hosts = env("RUSTYRAG_ALLOWED_HOSTS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|h| h.trim().to_ascii_lowercase())
+            .filter(|h| !h.is_empty())
+            .collect();
         let max_mb = match env("RUSTYRAG_MAX_UPLOAD_MB").filter(|v| !v.is_empty()) {
-            Some(v) => v.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| anyhow::anyhow!("RUSTYRAG_MAX_UPLOAD_MB must be a number above zero"))?,
+            Some(v) => v.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| {
+                anyhow::anyhow!("RUSTYRAG_MAX_UPLOAD_MB must be a number above zero")
+            })?,
             None => DEFAULT_MAX_UPLOAD_MB,
         };
-        Ok(Config { listen, password, allowed_hosts, max_upload: max_mb.saturating_mul(1024 * 1024) })
+        Ok(Config {
+            listen,
+            password,
+            allowed_hosts,
+            max_upload: max_mb.saturating_mul(1024 * 1024),
+        })
     }
 
     /// Other computers may only reach a server that asks for a password.
@@ -65,8 +81,16 @@ impl Config {
         if self.password.is_some() {
             return Ok(());
         }
-        let local = self.listen.to_socket_addrs().map_err(|e| anyhow::anyhow!("cannot listen on {}: {e}", self.listen))?.all(|a| a.ip().is_loopback());
-        anyhow::ensure!(local, "listening on {} lets other computers in: set a password in RUSTYRAG_PASSWORD first", self.listen);
+        let local = self
+            .listen
+            .to_socket_addrs()
+            .map_err(|e| anyhow::anyhow!("cannot listen on {}: {e}", self.listen))?
+            .all(|a| a.ip().is_loopback());
+        anyhow::ensure!(
+            local,
+            "listening on {} lets other computers in: set a password in RUSTYRAG_PASSWORD first",
+            self.listen
+        );
         Ok(())
     }
 }
@@ -87,13 +111,24 @@ pub fn run(args: &[String], dir: PathBuf, models: Arc<dyn ModelProvider>) -> any
     Ok(())
 }
 
-fn open(config: Config, dir: PathBuf, models: Arc<dyn ModelProvider>) -> anyhow::Result<(Server, App)> {
+fn open(
+    config: Config,
+    dir: PathBuf,
+    models: Arc<dyn ModelProvider>,
+) -> anyhow::Result<(Server, App)> {
     config.check()?;
-    let server = Server::http(&config.listen).map_err(|e| anyhow::anyhow!("cannot listen on {}: {e}", config.listen))?;
+    let server = Server::http(&config.listen)
+        .map_err(|e| anyhow::anyhow!("cannot listen on {}: {e}", config.listen))?;
     // the page asks for the view again and again, so nothing has to be woken
     let engine = Engine::start(dir.clone(), models, Arc::new(|| {}))?;
     let uploads = upload::Uploads::start(&dir)?;
-    let app = App { engine, password: config.password, allowed_hosts: config.allowed_hosts, max_upload: config.max_upload, uploads };
+    let app = App {
+        engine,
+        password: config.password,
+        allowed_hosts: config.allowed_hosts,
+        max_upload: config.max_upload,
+        uploads,
+    };
     Ok((server, app))
 }
 
@@ -122,7 +157,11 @@ struct Reply {
 
 impl Reply {
     fn new(status: u16, kind: &'static str, body: impl Into<Vec<u8>>) -> Reply {
-        Reply { status, kind, body: body.into() }
+        Reply {
+            status,
+            kind,
+            body: body.into(),
+        }
     }
     fn json(status: u16, v: &Value) -> Reply {
         Reply::new(status, "application/json", v.to_string())
@@ -136,7 +175,11 @@ impl Reply {
 }
 
 fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
-    request.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str())
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv(name))
+        .map(|h| h.value.as_str())
 }
 
 fn handle(app: &App, mut request: Request) {
@@ -156,7 +199,10 @@ fn handle(app: &App, mut request: Request) {
         }
     }
     if reply.status == 401 {
-        if let Ok(h) = Header::from_bytes(&b"WWW-Authenticate"[..], &b"Basic realm=\"RustyRag\", charset=\"UTF-8\""[..]) {
+        if let Ok(h) = Header::from_bytes(
+            &b"WWW-Authenticate"[..],
+            &b"Basic realm=\"RustyRag\", charset=\"UTF-8\""[..],
+        ) {
             response.add_header(h);
         }
     }
@@ -169,12 +215,17 @@ fn route(app: &App, request: &mut Request) -> Reply {
     if !guard::host_allowed(&host, &app.allowed_hosts) {
         return Reply::error(403, "This address is not allowed.");
     }
-    if header(request, "Sec-Fetch-Site") == Some("cross-site") && header(request, "Sec-Fetch-Mode") != Some("navigate") {
+    if header(request, "Sec-Fetch-Site") == Some("cross-site")
+        && header(request, "Sec-Fetch-Mode") != Some("navigate")
+    {
         return Reply::error(403, "Requests from other sites are not allowed.");
     }
     if let Some(password) = &app.password {
         let given = header(request, "Authorization").and_then(guard::basic_password);
-        if !given.as_deref().is_some_and(|g| guard::same(g, password.as_bytes())) {
+        if !given
+            .as_deref()
+            .is_some_and(|g| guard::same(g, password.as_bytes()))
+        {
             if given.is_some() {
                 // slows down guessing
                 std::thread::sleep(std::time::Duration::from_millis(500));
@@ -195,7 +246,9 @@ fn route(app: &App, request: &mut Request) -> Reply {
         },
         Method::Post => {
             // only our own page can set this header; another site's browser would have to ask first
-            if header(request, "X-RustyRag") != Some("1") || !guard::origin_allowed(header(request, "Origin"), &host) {
+            if header(request, "X-RustyRag") != Some("1")
+                || !guard::origin_allowed(header(request, "Origin"), &host)
+            {
                 return Reply::error(403, "Requests from other sites are not allowed.");
             }
             if path == "/api/upload" {
@@ -213,7 +266,12 @@ fn route(app: &App, request: &mut Request) -> Reply {
 
 fn json_body(request: &mut Request) -> Result<Value, Reply> {
     let mut bytes = Vec::new();
-    if request.as_reader().take(MAX_JSON + 1).read_to_end(&mut bytes).is_err() {
+    if request
+        .as_reader()
+        .take(MAX_JSON + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
         return Err(Reply::error(400, "The request could not be read."));
     }
     if bytes.len() as u64 > MAX_JSON {
@@ -227,17 +285,44 @@ fn json_body(request: &mut Request) -> Result<Value, Reply> {
 
 fn command(app: &App, path: &str, body: &Value) -> Reply {
     let view = app.engine.view();
-    let document = || body["id"].as_i64().filter(|id| view.documents.iter().any(|d| d.id == *id));
+    let document = || {
+        body["id"]
+            .as_i64()
+            .filter(|id| view.documents.iter().any(|d| d.id == *id))
+    };
     // only ids from the catalogue reach the engine and the model folder
     let known = |id: &str| view.models.iter().any(|m| m.info.id == id);
     let model = || body["id"].as_str().filter(|id| known(id)).map(String::from);
-    let ids = |v: &Value| v.as_array().map(|a| a.iter().filter_map(Value::as_str).filter(|id| known(id)).map(String::from).collect::<Vec<_>>());
+    let ids = |v: &Value| {
+        v.as_array().map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .filter(|id| known(id))
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+    };
     let cmd = match path {
-        "/api/search" => body["query"].as_str().map(|q| Cmd::Search {
-            query: q.to_string(),
-            models: ids(&body["models"]).unwrap_or_else(|| view.settings.search_models.clone()),
-            words: body["words"].as_bool().unwrap_or(true),
-        }),
+        "/api/search" => body["query"]
+            .as_str()
+            .map(|q| Cmd::Search {
+                query: q.to_string(),
+                models: ids(&body["models"]).unwrap_or_else(|| view.settings.search_models.clone()),
+                words: body["words"].as_bool().unwrap_or(true),
+            })
+            // while the person is still typing: quick and not remembered
+            .map(|c| match c {
+                Cmd::Search {
+                    query,
+                    models,
+                    words,
+                } if body["typing"].as_bool() == Some(true) => Cmd::Typing {
+                    query,
+                    models,
+                    words,
+                },
+                other => other,
+            }),
         "/api/ask" => Some(Cmd::Ask),
         "/api/stop" => Some(Cmd::StopAnswer),
         "/api/remove" => document().map(Cmd::Remove),
@@ -248,7 +333,10 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
         "/api/notice" => Some(Cmd::DismissNotice),
         "/api/settings" => {
             let mut s = view.settings.clone();
-            if let Some(v) = body["language"].as_str().filter(|l| matches!(*l, "sk" | "en")) {
+            if let Some(v) = body["language"]
+                .as_str()
+                .filter(|l| matches!(*l, "sk" | "en"))
+            {
                 s.language = v.into();
             }
             if let Some(v) = body["theme"].as_u64().filter(|t| *t <= 2) {
@@ -262,7 +350,13 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
             }
             match body.get("answer_model") {
                 Some(Value::Null) => s.answer_model = None,
-                Some(v) => s.answer_model = v.as_str().filter(|id| known(id)).map(String::from).or(s.answer_model),
+                Some(v) => {
+                    s.answer_model = v
+                        .as_str()
+                        .filter(|id| known(id))
+                        .map(String::from)
+                        .or(s.answer_model)
+                }
                 None => {}
             }
             Some(Cmd::Settings(s))
@@ -302,6 +396,13 @@ fn view_json(v: &View, max_upload: u64) -> Value {
 
 /// The window's Slovak texts, for sentences that come from the engine and the models.
 fn slovak() -> Value {
-    let pairs = SLOVAK.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.trim_end_matches('\r').split_once(" => "));
-    Value::Object(pairs.map(|(k, v)| (k.to_string(), Value::from(v))).collect())
+    let pairs = SLOVAK
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.trim_end_matches('\r').split_once(" => "));
+    Value::Object(
+        pairs
+            .map(|(k, v)| (k.to_string(), Value::from(v)))
+            .collect(),
+    )
 }

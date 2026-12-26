@@ -1,17 +1,17 @@
-//! Does search stay good as the library grows? Loads `.run/corpus` (see `eval/fetch.py`) in steps
-//! and asks the questions of `eval/queries.tsv` at each size, with each search setup.
-//! `cargo run --release -p rustyrag --example eval -- 100 500 1000`
-//! Uses the library in `RUSTYRAG_DATA` (or the usual one) and the models already downloaded.
+//! Does search stay good as the library grows? Loads Wikipedia articles (`eval/fetch.py`) and
+//! made-up look-alike invoices (`eval/invoices.py`) in three steps and asks at each size, with each
+//! setup, with the settings the app starts with. File names say nothing about what is inside.
+//! `RUSTYRAG_DATA=.run/library cargo run --release -p rustyrag --example eval [setup…]`
 use rustyrag_core::{data_dir, DocStatus, ModelProvider};
 use rustyrag_engine::{Cmd, Engine, View};
 use rustyrag_models::LocalModels;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const SMALL: &str = "multilingual-e5-small";
 const BASE: &str = "multilingual-e5-base";
+const M3: &str = "bge-m3";
 
 fn wait(e: &Engine, limit: u64, done: impl Fn(&View) -> bool) -> View {
     let start = Instant::now();
@@ -20,102 +20,208 @@ fn wait(e: &Engine, limit: u64, done: impl Fn(&View) -> bool) -> View {
         if done(&v) {
             return v;
         }
-        assert!(start.elapsed() < Duration::from_secs(limit), "timed out; notice: {:?}", v.notice);
+        assert!(
+            start.elapsed() < Duration::from_secs(limit),
+            "timed out; notice: {:?}",
+            v.notice
+        );
         std::thread::sleep(Duration::from_millis(if limit > 120 { 500 } else { 1 }));
     }
 }
 
 fn main() -> anyhow::Result<()> {
-    let sizes: Vec<usize> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let corpus = root.join(".run/corpus");
-    let list = std::fs::read_to_string(root.join(".run/corpus.tsv"))?;
-    let files: Vec<PathBuf> = list.lines().filter_map(|l| l.split('\t').next()).map(|f| corpus.join(f)).collect();
-    let name_of: HashMap<(&str, &str), &str> = list
+    let only: Vec<String> = std::env::args().skip(1).collect();
+    let run = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.run");
+    let read = |name: &str| std::fs::read_to_string(run.join(name));
+    let list = read("corpus.tsv")?;
+    let articles: Vec<(PathBuf, &str, &str)> = list
         .lines()
         .filter_map(|l| {
             let mut c = l.split('\t');
-            let file = c.next()?;
-            Some(((c.next()?, c.next()?), file))
+            Some((run.join("corpus").join(c.next()?), c.next()?, c.next()?))
         })
         .collect();
-    let queries = std::fs::read_to_string(root.join("eval/queries.tsv"))?;
-    let queries: Vec<(&str, &str)> = queries
+    let invoices: Vec<PathBuf> = read("invoices.tsv")?
         .lines()
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| {
-            let mut c = l.split('\t');
-            let question = c.next()?;
-            let file = name_of.get(&(c.next()?, c.next()?));
-            if file.is_none() {
-                eprintln!("no article for: {question}");
-            }
-            Some((question, *file?))
-        })
+        .map(|l| run.join("invoices").join(l))
         .collect();
+
+    // (question, files that answer it, kind: 0 article, 1 invoice, 2 fact buried inside a long file)
+    let mut queries: Vec<(String, Vec<String>, usize)> = Vec::new();
+    let file_name = |p: &PathBuf| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let asked = std::fs::read_to_string(run.join("../eval/queries.tsv"))?;
+    for line in asked.lines().filter(|l| !l.starts_with('#')) {
+        let c: Vec<&str> = line.split('\t').collect();
+        let [question, lang, title, rest @ ..] = c.as_slice() else {
+            continue;
+        };
+        let mut wanted = vec![(*lang, *title)];
+        wanted.extend(
+            rest.iter()
+                .flat_map(|r| r.split('|'))
+                .filter_map(|x| x.split_once(':')),
+        );
+        let files: Vec<String> = articles
+            .iter()
+            .filter(|a| wanted.contains(&(a.1, a.2)))
+            .map(|a| file_name(&a.0))
+            .collect();
+        if files.is_empty() {
+            println!("no article for: {question}");
+        } else {
+            queries.push((question.to_string(), files, 0));
+        }
+    }
+    for line in read("invoice-queries.tsv")?.lines() {
+        if let Some((question, file)) = line.split_once('\t') {
+            queries.push((question.to_string(), vec![file.to_string()], 1));
+        }
+    }
+
+    let mut buried = Vec::new();
+    if let Ok(list) = read("needle-queries.tsv") {
+        for (question, file) in list.lines().filter_map(|l| l.split_once('\t')) {
+            queries.push((question.to_string(), vec![file.to_string()], 2));
+            buried.push(run.join("needles").join(file));
+        }
+    }
+
+    // what is asked about is there from the first step on; the steps only add more around it
+    let needed: Vec<&String> = queries.iter().flat_map(|q| &q.1).collect();
+    let mut all: Vec<PathBuf> = articles
+        .iter()
+        .map(|a| a.0.clone())
+        .chain(invoices)
+        .chain(buried)
+        .collect();
+    all.sort_by_key(|p| !needed.contains(&&file_name(p)));
+    let core = all
+        .iter()
+        .filter(|p| needed.contains(&&file_name(p)))
+        .count()
+        .max(150);
+    let sizes = [core, 600, all.len()];
 
     let dir = data_dir();
     let models = Arc::new(LocalModels::new(dir.join("models")));
-    for id in [SMALL, BASE] {
-        anyhow::ensure!(models.installed(id), "{id} is not downloaded");
+    let has = |id: &str| models.installed(id);
+    let setups: Vec<(&str, Vec<&str>, bool, bool)> = vec![
+        ("words only", vec![], true, false),
+        ("small", vec![SMALL], false, false),
+        ("small + words", vec![SMALL], true, false),
+        ("base + words", vec![BASE], true, false),
+        ("small + base + words", vec![SMALL, BASE], true, false),
+        ("small + words + sorting", vec![SMALL], true, true),
+        (
+            "small + base + words + sorting",
+            vec![SMALL, BASE],
+            true,
+            true,
+        ),
+        ("m3 + words", vec![M3], true, false),
+        ("m3 + words + sorting", vec![M3], true, true),
+    ];
+    let setups: Vec<_> = setups
+        .into_iter()
+        .filter(|s| {
+            s.1.iter().all(|m| has(m)) && (only.is_empty() || only.iter().any(|o| o == s.0))
+        })
+        .collect();
+    let mut used: Vec<String> = Vec::new();
+    for m in setups.iter().flat_map(|s| &s.1) {
+        if !used.iter().any(|u| u == m) {
+            used.push(m.to_string());
+        }
     }
-    let e = Engine::start(dir.clone(), models, Arc::new(|| {}))?;
-    let mut settings = wait(&e, 60, |v| !v.models.is_empty()).settings;
-    settings.search_models = vec![SMALL.into(), BASE.into()];
-    settings.answer_model = Some("gemma-3-4b".into());
-    settings.results = 30;
-    e.send(Cmd::Settings(settings.clone()));
-    println!("library: {}", dir.display());
 
-    let setups: [(&str, &[&str], bool); 5] =
-        [("words only", &[], true), ("e5-small", &[SMALL], false), ("e5-base", &[BASE], false), ("both models", &[SMALL, BASE], false), ("both + words", &[SMALL, BASE], true)];
+    let e = Engine::start(dir.clone(), models.clone(), Arc::new(|| {}))?;
+    let mut settings = wait(&e, 60, |v| !v.models.is_empty()).settings;
+    settings.search_models = used;
+    settings.results = 8;
+    settings.answer_model = None;
+    e.send(Cmd::Settings(settings.clone()));
+    println!("library: {}, {} questions", dir.display(), queries.len());
+
     let mut added = 0;
-    for &size in &sizes {
-        let size = size.min(files.len());
+    for size in sizes {
+        let size = size.min(all.len());
         let start = Instant::now();
-        e.send(Cmd::Add(files[added..size].to_vec()));
+        e.send(Cmd::Add(all[added..size].to_vec()));
         added = size;
         std::thread::sleep(Duration::from_secs(2));
-        let v = wait(&e, 7200, |v| !v.busy && v.documents.len() >= size);
-        let failed: Vec<_> = v.documents.iter().filter(|d| !matches!(d.status, DocStatus::Ready)).map(|d| (&d.name, &d.status)).collect();
+        let v = wait(&e, 14400, |v| !v.busy && v.documents.len() >= size);
+        let failed = v
+            .documents
+            .iter()
+            .filter(|d| !matches!(d.status, DocStatus::Ready))
+            .count();
         let chunks: u32 = v.documents.iter().map(|d| d.chunks).sum();
-        println!("\n## {} documents, {chunks} passages, added in {:.0} s, not ready: {failed:?}\n", v.documents.len(), start.elapsed().as_secs_f32());
-        println!("| setup | first | in top 5 | MRR | median ms | slowest ms |\n|---|---|---|---|---|---|");
-        for (label, use_models, words) in setups {
-            let (mut first, mut top5, mut mrr, mut times, mut missed) = (0, 0, 0.0, Vec::new(), Vec::new());
-            for &(question, target) in &queries {
-                e.send(Cmd::Search { query: String::new(), models: vec![], words: true });
-                wait(&e, 60, |v| v.search.query.is_empty());
+        println!(
+            "\n## {} documents, {chunks} passages, added in {:.0} s, not ready: {failed}\n",
+            v.documents.len(),
+            start.elapsed().as_secs_f32()
+        );
+        println!("| setup | articles: first / top 5 / top 8 | invoices: first / top 5 / top 8 | buried facts: first / top 5 / top 8 | median ms | slowest ms |\n|---|---|---|---|---|---|");
+        for (label, use_models, words, sorting) in &setups {
+            settings.rerank = *sorting;
+            e.send(Cmd::Settings(settings.clone()));
+            wait(&e, 60, |v| v.settings.rerank == *sorting);
+            let mut count = [[0u32; 4]; 3];
+            let mut times = Vec::new();
+            for (question, files, kind) in &queries {
+                e.send(Cmd::Search {
+                    query: String::new(),
+                    models: vec![],
+                    words: true,
+                });
+                wait(&e, 120, |v| v.search.query.is_empty());
                 let start = Instant::now();
-                e.send(Cmd::Search { query: question.into(), models: use_models.iter().map(|s| s.to_string()).collect(), words });
-                let v = wait(&e, 60, |v| v.search.query == question && !v.search.searching);
+                e.send(Cmd::Search {
+                    query: question.clone(),
+                    models: use_models.iter().map(|s| s.to_string()).collect(),
+                    words: *words,
+                });
+                let v = wait(&e, 120, |v| {
+                    v.search.query == *question && !v.search.searching
+                });
                 times.push(start.elapsed().as_secs_f64() * 1000.0);
-                let mut docs: Vec<&str> = Vec::new();
-                for h in &v.search.hits {
-                    if !docs.contains(&h.doc_name.as_str()) {
-                        docs.push(&h.doc_name);
-                    }
-                }
-                match docs.iter().position(|d| *d == target) {
-                    Some(r) => {
-                        first += (r == 0) as u32;
-                        top5 += (r < 5) as u32;
-                        mrr += 1.0 / (r + 1) as f64;
-                        if r >= 5 {
-                            missed.push(format!("{question} -> {} (place {})", target, r + 1));
-                        }
-                    }
-                    None => missed.push(format!("{question} -> {target} (got {:?})", docs.first())),
+                // the place of the first passage from a right file, as the person sees the list
+                let place = v
+                    .search
+                    .hits
+                    .iter()
+                    .position(|h| files.contains(&h.doc_name));
+                let c = &mut count[*kind];
+                c[0] += 1;
+                c[1] += (place == Some(0)) as u32;
+                c[2] += place.is_some_and(|p| p < 5) as u32;
+                c[3] += place.is_some() as u32;
+                if place.is_none() {
+                    eprintln!("  [{label} @ {size}] not shown: {question}");
                 }
             }
             times.sort_by(f64::total_cmp);
-            let n = queries.len() as f64;
-            println!("| {label} | {:.0} % | {:.0} % | {:.2} | {:.0} | {:.0} |", first as f64 / n * 100.0, top5 as f64 / n * 100.0, mrr / n, times[times.len() / 2], times[times.len() - 1]);
-            if label == "both + words" {
-                for m in missed {
-                    eprintln!("  miss at {size}: {m}");
-                }
-            }
+            let pct = |c: [u32; 4]| {
+                format!(
+                    "{} / {} / {} %",
+                    c[1] * 100 / c[0].max(1),
+                    c[2] * 100 / c[0].max(1),
+                    c[3] * 100 / c[0].max(1)
+                )
+            };
+            println!(
+                "| {label} | {} | {} | {} | {:.0} | {:.0} |",
+                pct(count[0]),
+                pct(count[1]),
+                pct(count[2]),
+                times[times.len() / 2],
+                times[times.len() - 1]
+            );
         }
     }
     Ok(())

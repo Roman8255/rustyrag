@@ -35,7 +35,10 @@ pub enum DocStatus {
     Waiting,
     Reading,
     /// Text is stored (word search works), meaning search is being prepared.
-    Indexing { done: u32, total: u32 },
+    Indexing {
+        done: u32,
+        total: u32,
+    },
     Ready,
     Failed(Problem),
 }
@@ -90,7 +93,12 @@ pub trait Reranker: Send {
 /// Writes an answer from found passages only. It cites them as [1], [2]… in the given order.
 pub trait Answerer: Send {
     /// `on_text` gets each new piece; returning `false` stops the answer.
-    fn answer(&mut self, question: &str, passages: &[Hit], on_text: &mut dyn FnMut(&str) -> bool) -> anyhow::Result<()>;
+    fn answer(
+        &mut self,
+        question: &str,
+        passages: &[Hit],
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> anyhow::Result<()>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,16 +137,24 @@ pub trait ModelProvider: Send + Sync {
 
 /// Where the library lives: `RUSTYRAG_DATA`, else the usual place of the system.
 pub fn data_dir() -> PathBuf {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     if let Some(d) = env("RUSTYRAG_DATA") {
         return d;
     }
-    let home = env("HOME").or_else(|| env("USERPROFILE")).unwrap_or_else(|| Path::new(".").into());
+    let home = env("HOME")
+        .or_else(|| env("USERPROFILE"))
+        .unwrap_or_else(|| Path::new(".").into());
     if cfg!(target_os = "macos") {
         home.join("Library/Application Support/RustyRag")
     } else if cfg!(windows) {
         env("APPDATA").unwrap_or(home).join("RustyRag")
     } else {
-        env("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")).join("rustyrag")
+        env("XDG_DATA_HOME")
+            .unwrap_or_else(|| home.join(".local/share"))
+            .join("rustyrag")
     }
 }

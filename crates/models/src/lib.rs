@@ -6,12 +6,12 @@
 #[cfg(feature = "llm")]
 mod answer;
 mod embed;
-mod rerank;
 mod files;
 #[cfg(any(feature = "llm", test))]
 // without `llm` only the tests look at it, and they do not use all of it
 #[cfg_attr(not(feature = "llm"), allow(dead_code))]
 mod prompt;
+mod rerank;
 #[cfg(test)]
 mod tests;
 
@@ -48,7 +48,8 @@ impl ModelProvider for LocalModels {
     }
 
     fn download(&self, id: &str, progress: &mut dyn FnMut(u64, u64) -> bool) -> anyhow::Result<()> {
-        files::download(files::find(id)?, files::HUB, &self.dir, progress).with_context(|| format!("downloading {id}"))
+        files::download(files::find(id)?, files::HUB, &self.dir, progress)
+            .with_context(|| format!("downloading {id}"))
     }
 
     fn remove(&self, id: &str) -> anyhow::Result<()> {

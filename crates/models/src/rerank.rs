@@ -1,7 +1,10 @@
 //! The sorting model (a cross-encoder) on ONNX Runtime.
 use crate::files::Model;
 use anyhow::Context;
-use fastembed::{AutoDevicePolicy, RerankInitOptionsUserDefined, TextRerank, TokenizerFiles, UserDefinedRerankingModel};
+use fastembed::{
+    AutoDevicePolicy, RerankInitOptionsUserDefined, TextRerank, TokenizerFiles,
+    UserDefinedRerankingModel,
+};
 use rustyrag_core::Reranker;
 use std::path::Path;
 
@@ -12,7 +15,8 @@ const BATCH: usize = 8;
 struct Local(TextRerank);
 
 pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Reranker>> {
-    let read = |name: &str| std::fs::read(folder.join(name)).with_context(|| format!("reading {name}"));
+    let read =
+        |name: &str| std::fs::read(folder.join(name)).with_context(|| format!("reading {name}"));
     let tokenizer = TokenizerFiles {
         tokenizer_file: read("tokenizer.json")?,
         config_file: read("config.json")?,
@@ -23,7 +27,10 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Reran
     let mut options = RerankInitOptionsUserDefined::default();
     options.max_length = MAX_TOKENS;
     options.auto_device = Some(AutoDevicePolicy::PreferCPU);
-    let inner = TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(folder.join(file), tokenizer), options)?;
+    let inner = TextRerank::try_new_from_user_defined(
+        UserDefinedRerankingModel::new(folder.join(file), tokenizer),
+        options,
+    )?;
     Ok(Box::new(Local(inner)))
 }
 

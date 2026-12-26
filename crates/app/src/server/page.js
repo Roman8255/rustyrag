@@ -273,11 +273,19 @@ function show(page) {
 for (const b of document.querySelectorAll('nav [data-page]')) b.addEventListener('click', () => show(b.dataset.page));
 $('language').addEventListener('click', () => post('/api/settings', { language: lang === 'sk' ? 'en' : 'sk' }));
 $('notice-close').addEventListener('click', () => post('/api/notice'));
-$('form').addEventListener('submit', (e) => {
-  e.preventDefault();
+function search(typing) {
+  clearTimeout(pause);
   if (!view) return;
   const models = usable().map((m) => m.id).filter((id) => !off.has(id));
-  post('/api/search', { query: $('query').value, models, words: !off.has('words') });
+  post('/api/search', { query: $('query').value, models, words: !off.has('words'), typing });
+}
+$('form').addEventListener('submit', (e) => { e.preventDefault(); search(false); });
+// look while typing, but only once the typing pauses
+let pause = 0;
+$('query').addEventListener('input', () => {
+  clearTimeout(pause);
+  const length = $('query').value.trim().length;
+  if (length >= 3 || length === 0) pause = setTimeout(() => search(true), 400);
 });
 $('ask').addEventListener('click', () => post('/api/ask'));
 $('stop').addEventListener('click', () => post('/api/stop'));

@@ -3,8 +3,8 @@
 use crate::files::Model;
 use anyhow::Context;
 use fastembed::{
-    AutoDevicePolicy, Bgem3Embedding, InitOptionsUserDefined, Pooling, TextEmbedding, TokenizerFiles,
-    UserDefinedEmbeddingModel,
+    AutoDevicePolicy, Bgem3Embedding, InitOptionsUserDefined, Pooling, TextEmbedding,
+    TokenizerFiles, UserDefinedEmbeddingModel,
 };
 use rustyrag_core::Embedder;
 use std::path::Path;
@@ -53,7 +53,8 @@ struct Local {
 }
 
 pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Embedder>> {
-    let read = |name: &str| std::fs::read(folder.join(name)).with_context(|| format!("reading {name}"));
+    let read =
+        |name: &str| std::fs::read(folder.join(name)).with_context(|| format!("reading {name}"));
     let tokenizer = TokenizerFiles {
         tokenizer_file: read("tokenizer.json")?,
         config_file: read("config.json")?,
@@ -61,21 +62,38 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Embed
         tokenizer_config_file: read("tokenizer_config.json")?,
     };
     // the CPU: the same answers on every computer, and no slow first-time CoreML preparation
-    let options =
-        InitOptionsUserDefined::new().with_auto_device(AutoDevicePolicy::PreferCPU).with_max_length(MAX_TOKENS);
+    let options = InitOptionsUserDefined::new()
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .with_max_length(MAX_TOKENS);
     let (dim, engine) = match model.id {
         "bge-m3" => {
-            let bge = Bgem3Embedding::try_new_from_path(folder.join("model_quantized.onnx"), tokenizer, options)?;
+            let bge = Bgem3Embedding::try_new_from_path(
+                folder.join("model_quantized.onnx"),
+                tokenizer,
+                options,
+            )?;
             (1024, Engine::Bge(bge))
         }
         "multilingual-e5-small" | "multilingual-e5-base" => {
-            let onnx = UserDefinedEmbeddingModel::new(read("model.onnx")?, tokenizer).with_pooling(Pooling::Mean);
+            let onnx = UserDefinedEmbeddingModel::new(read("model.onnx")?, tokenizer)
+                .with_pooling(Pooling::Mean);
             let e5 = TextEmbedding::try_new_from_user_defined(onnx, options)?;
-            (if model.id.ends_with("small") { 384 } else { 768 }, Engine::E5(e5))
+            (
+                if model.id.ends_with("small") {
+                    384
+                } else {
+                    768
+                },
+                Engine::E5(e5),
+            )
         }
         other => anyhow::bail!("{other} is not a search model"),
     };
-    Ok(Box::new(Local { id: model.id, dim, engine }))
+    Ok(Box::new(Local {
+        id: model.id,
+        dim,
+        engine,
+    }))
 }
 
 impl Local {
@@ -89,7 +107,11 @@ impl Local {
             // one at a time: this model's numbers would otherwise change with its neighbours
             Engine::Bge(bge) => bge.embed(&texts, Some(1))?.dense,
         };
-        anyhow::ensure!(vectors.iter().all(|v| v.len() == self.dim), "unexpected vector size from {}", self.id);
+        anyhow::ensure!(
+            vectors.iter().all(|v| v.len() == self.dim),
+            "unexpected vector size from {}",
+            self.id
+        );
         Ok(vectors.into_iter().map(normalize).collect())
     }
 }
@@ -108,6 +130,8 @@ impl Embedder for Local {
     }
 
     fn embed_query(&mut self, text: &str) -> anyhow::Result<Vec<f32>> {
-        self.embed(Role::Query, &[text.to_string()])?.pop().context("the model returned nothing")
+        self.embed(Role::Query, &[text.to_string()])?
+            .pop()
+            .context("the model returned nothing")
     }
 }

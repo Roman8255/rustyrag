@@ -35,7 +35,10 @@ pub(crate) fn passage(number: usize, hit: &Hit) -> String {
 }
 
 pub(crate) fn question(text: &str) -> String {
-    format!("Question: {}\n\nAnswer in the language of the question and cite the passages.", clean(text).trim())
+    format!(
+        "Question: {}\n\nAnswer in the language of the question and cite the passages.",
+        clean(text).trim()
+    )
 }
 
 /// Keeps passages from the start while they fit; the first that does not is cut

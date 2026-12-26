@@ -23,7 +23,10 @@ pub struct Uploads {
 /// A bare file name out of whatever the browser sent: no folders, no hidden files, not too long.
 pub fn clean_name(raw: &str) -> Option<String> {
     let last = raw.rsplit(['/', '\\']).next()?;
-    let name: String = last.chars().filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
+    let name: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
     let name = name.trim().trim_start_matches('.').trim();
     let (stem, ext) = name.rsplit_once('.')?;
     // file systems allow 255 bytes
@@ -36,7 +39,8 @@ pub fn clean_name(raw: &str) -> Option<String> {
 }
 
 fn readable(name: &str) -> bool {
-    name.rsplit_once('.').is_some_and(|(_, e)| EXTENSIONS.contains(&e.to_lowercase().as_str()))
+    name.rsplit_once('.')
+        .is_some_and(|(_, e)| EXTENSIONS.contains(&e.to_lowercase().as_str()))
 }
 
 /// `%C3%A1` back to `á`.
@@ -59,17 +63,26 @@ pub fn percent_decode(text: &str) -> Option<String> {
 
 /// Whether the library holds a complete copy of `file`.
 fn copied(library: &Path, file: &Path) -> bool {
-    let Some(size) = std::fs::metadata(file).ok().map(|m| m.len()) else { return true };
-    let Ok(folders) = std::fs::read_dir(library) else { return false };
+    let Some(size) = std::fs::metadata(file).ok().map(|m| m.len()) else {
+        return true;
+    };
+    let Ok(folders) = std::fs::read_dir(library) else {
+        return false;
+    };
     folders
         .flatten()
         .filter_map(|f| std::fs::read_dir(f.path()).ok())
         .flat_map(|files| files.flatten())
-        .any(|c| c.metadata().is_ok_and(|m| m.is_file() && m.len() == size) && same_content(&c.path(), file))
+        .any(|c| {
+            c.metadata().is_ok_and(|m| m.is_file() && m.len() == size)
+                && same_content(&c.path(), file)
+        })
 }
 
 fn same_content(a: &Path, b: &Path) -> bool {
-    let (Ok(mut a), Ok(mut b)) = (File::open(a), File::open(b)) else { return false };
+    let (Ok(mut a), Ok(mut b)) = (File::open(a), File::open(b)) else {
+        return false;
+    };
     let (mut x, mut y) = ([0u8; 64 * 1024], [0u8; 64 * 1024]);
     loop {
         let Ok(n) = a.read(&mut x) else { return false };
@@ -90,41 +103,59 @@ impl Uploads {
         std::fs::create_dir_all(&folder)?;
         let library = dir.join("files");
         let (waiting, arrivals) = channel::<PathBuf>();
-        std::thread::Builder::new().name("rustyrag-uploads".into()).spawn(move || {
-            let mut files: Vec<(PathBuf, Instant)> = Vec::new();
-            loop {
-                match arrivals.recv_timeout(Duration::from_millis(250)) {
-                    Ok(f) => files.push((f, Instant::now())),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return,
-                }
-                files.retain(|(f, since)| {
-                    let done = since.elapsed() > GIVE_UP || copied(&library, f);
-                    if done {
-                        remove(f);
+        std::thread::Builder::new()
+            .name("rustyrag-uploads".into())
+            .spawn(move || {
+                let mut files: Vec<(PathBuf, Instant)> = Vec::new();
+                loop {
+                    match arrivals.recv_timeout(Duration::from_millis(250)) {
+                        Ok(f) => files.push((f, Instant::now())),
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => return,
                     }
-                    !done
-                });
-            }
-        })?;
-        Ok(Uploads { folder, next: AtomicU64::new(0), waiting })
+                    files.retain(|(f, since)| {
+                        let done = since.elapsed() > GIVE_UP || copied(&library, f);
+                        if done {
+                            remove(f);
+                        }
+                        !done
+                    });
+                }
+            })?;
+        Ok(Uploads {
+            folder,
+            next: AtomicU64::new(0),
+            waiting,
+        })
     }
 
     /// The body of the request is the file; its name is in `?name=`.
     pub(super) fn receive(&self, app: &App, query: &str, request: &mut Request) -> Reply {
-        let name = query.split('&').find_map(|p| p.strip_prefix("name=")).and_then(percent_decode).and_then(|n| clean_name(&n));
-        let Some(name) = name else { return Reply::error(400, "The file name is not valid.") };
+        let name = query
+            .split('&')
+            .find_map(|p| p.strip_prefix("name="))
+            .and_then(percent_decode)
+            .and_then(|n| clean_name(&n));
+        let Some(name) = name else {
+            return Reply::error(400, "The file name is not valid.");
+        };
         if !readable(&name) {
             return Reply::error(415, "This kind of file cannot be read.");
         }
         let too_big = || Reply::error(413, "The file is too big.");
-        if request.body_length().is_some_and(|n| n as u64 > app.max_upload) {
+        if request
+            .body_length()
+            .is_some_and(|n| n as u64 > app.max_upload)
+        {
             return too_big();
         }
         // a folder of its own, so two files of the same name do not meet
-        let folder = self.folder.join(self.next.fetch_add(1, Ordering::Relaxed).to_string());
+        let folder = self
+            .folder
+            .join(self.next.fetch_add(1, Ordering::Relaxed).to_string());
         let file = folder.join(&name);
-        let written = std::fs::create_dir_all(&folder).and_then(|()| save(request.as_reader(), &file, app.max_upload));
+        let written = std::fs::create_dir_all(&folder)
+            .and_then(|()| save(request.as_reader(), &file, app.max_upload));
         match written {
             Ok(n) if n > app.max_upload => {
                 remove(&file);

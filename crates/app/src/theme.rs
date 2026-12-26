@@ -94,19 +94,30 @@ pub fn apply_choice(ctx: &egui::Context, choice: usize) {
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10.0, 8.0);
         s.spacing.button_padding = egui::vec2(16.0, 8.0);
-        s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
-        s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.5));
-        s.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(13.0));
+        s.text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
+        s.text_styles
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(14.5));
+        s.text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(13.0));
         s.spacing.scroll = egui::style::ScrollStyle::floating();
     });
     // some Linux desktops do not tell their theme
     ctx.options_mut(|o| o.fallback_theme = egui::Theme::Light);
-    ctx.set_theme(match choice { 0 => egui::ThemePreference::System, 2 => egui::ThemePreference::Dark, _ => egui::ThemePreference::Light });
+    ctx.set_theme(match choice {
+        0 => egui::ThemePreference::System,
+        2 => egui::ThemePreference::Dark,
+        _ => egui::ThemePreference::Light,
+    });
 }
 
 fn visuals(dark: bool) -> egui::Visuals {
     let p = pal_for(dark);
-    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let mut v = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
     v.panel_fill = p.canvas;
     v.window_fill = p.surface;
     v.extreme_bg_color = p.track;
@@ -125,11 +136,20 @@ fn visuals(dark: bool) -> egui::Visuals {
     v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, p.border);
     v.widgets.active.bg_fill = p.selected;
     v.widgets.active.weak_bg_fill = p.selected;
-    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive] {
+    for w in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.noninteractive,
+    ] {
         w.corner_radius = egui::CornerRadius::same(8);
     }
-    v.popup_shadow = egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: egui::Color32::from_black_alpha(40) };
+    v.popup_shadow = egui::Shadow {
+        offset: [0, 8],
+        blur: 24,
+        spread: 0,
+        color: egui::Color32::from_black_alpha(40),
+    };
     v.window_shadow = v.popup_shadow;
     v
 }
-

@@ -1,23 +1,55 @@
 //! Every page draws with every kind of view, and every text has a Slovak translation.
 use super::*;
-use rustyrag_core::{data_dir, DocStatus, Document, FakeModels, Hit, ModelInfo, ModelProvider, Problem, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, WORDS};
+use rustyrag_core::{
+    data_dir, DocStatus, Document, FakeModels, Hit, ModelInfo, ModelProvider, Problem, FAKE_ANSWER,
+    FAKE_EMBED_A, FAKE_EMBED_B, WORDS,
+};
 use rustyrag_engine::{Answer, SearchState};
 
 fn models(installed: &[&str]) -> Vec<ModelState> {
     let fake = FakeModels::with_installed(installed);
-    fake.catalog().into_iter().map(|info| ModelState { installed: fake.installed(info.id), downloading: None, indexed: (0, 0), error: None, info }).collect()
+    fake.catalog()
+        .into_iter()
+        .map(|info| ModelState {
+            installed: fake.installed(info.id),
+            downloading: None,
+            indexed: (0, 0),
+            error: None,
+            info,
+        })
+        .collect()
 }
 
 fn doc(id: i64, name: &str, status: DocStatus) -> Document {
-    Document { id, name: name.into(), path: data_dir().join(name), size: 48_213 * id as u64, added: 0, chunks: 3, status }
+    Document {
+        id,
+        name: name.into(),
+        path: data_dir().join(name),
+        size: 48_213 * id as u64,
+        added: 0,
+        chunks: 3,
+        status,
+    }
 }
 
 fn hit(id: i64, page: Option<u32>, label: Option<&str>, text: &str) -> Hit {
-    Hit { chunk_id: id, doc_id: 1, doc_name: "Faktúra 2026-014 Vzorová s.r.o.pdf".into(), page, label: label.map(Into::into), text: text.into(), score: 1.0, found_by: vec![WORDS.into(), FAKE_EMBED_A.into()] }
+    Hit {
+        chunk_id: id,
+        doc_id: 1,
+        doc_name: "Faktúra 2026-014 Vzorová s.r.o.pdf".into(),
+        page,
+        label: label.map(Into::into),
+        text: text.into(),
+        score: 1.0,
+        found_by: vec![WORDS.into(), FAKE_EMBED_A.into()],
+    }
 }
 
 fn full() -> View {
-    let mut v = View { models: models(&[FAKE_EMBED_A, FAKE_ANSWER]), ..Default::default() };
+    let mut v = View {
+        models: models(&[FAKE_EMBED_A, FAKE_ANSWER]),
+        ..Default::default()
+    };
     v.settings.search_models = vec![FAKE_EMBED_A.into()];
     v.settings.answer_model = Some(FAKE_ANSWER.into());
     v.documents = vec![
@@ -38,7 +70,17 @@ fn full() -> View {
 
 /// Named views a person can meet.
 fn views() -> Vec<(&'static str, View)> {
-    let mut out = vec![("empty", View::default()), ("empty with models", View { models: models(&[]), ..Default::default() }), ("full", full())];
+    let mut out = vec![
+        ("empty", View::default()),
+        (
+            "empty with models",
+            View {
+                models: models(&[]),
+                ..Default::default()
+            },
+        ),
+        ("full", full()),
+    ];
 
     let mut v = full();
     v.busy = true;
@@ -58,7 +100,11 @@ fn views() -> Vec<(&'static str, View)> {
         doc(1, "a.xyz", DocStatus::Failed(Problem::Unsupported)),
         doc(2, "sken.pdf", DocStatus::Failed(Problem::NoText)),
         doc(3, "preč.pdf", DocStatus::Failed(Problem::Missing)),
-        doc(4, "heslo.pdf", DocStatus::Failed(Problem::Unreadable("encrypted".into()))),
+        doc(
+            4,
+            "heslo.pdf",
+            DocStatus::Failed(Problem::Unreadable("encrypted".into())),
+        ),
     ];
     v.models[0].error = Some("boom".into());
     v.models[1].error = Some("offline".into());
@@ -68,10 +114,36 @@ fn views() -> Vec<(&'static str, View)> {
 
     for (name, answer) in [
         ("answer starting", Answer::default()),
-        ("answer streaming", Answer { text: "Faktúra je splatná".into(), ..Default::default() }),
-        ("answer done", Answer { text: "Faktúra je splatná 15.01.2027 [1].".into(), done: true, error: None }),
-        ("answer stopped", Answer { done: true, ..Default::default() }),
-        ("answer failed", Answer { done: true, error: Some("out of memory".into()), ..Default::default() }),
+        (
+            "answer streaming",
+            Answer {
+                text: "Faktúra je splatná".into(),
+                ..Default::default()
+            },
+        ),
+        (
+            "answer done",
+            Answer {
+                text: "Faktúra je splatná 15.01.2027 [1].".into(),
+                done: true,
+                error: None,
+            },
+        ),
+        (
+            "answer stopped",
+            Answer {
+                done: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "answer failed",
+            Answer {
+                done: true,
+                error: Some("out of memory".into()),
+                ..Default::default()
+            },
+        ),
     ] {
         let mut v = full();
         v.search.answer = Some(answer);
@@ -114,7 +186,10 @@ fn draw(view: &View, st: &mut UiState, size: [f32; 2], dark: bool) -> (Vec<Cmd>,
     let mut out = Vec::new();
     let mut shapes = 0;
     for _ in 0..3 {
-        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())), ..Default::default() };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+            ..Default::default()
+        };
         let mut full = ctx.run_ui(input, |ui| out.extend(crate::gui::shell(ui, view, st)));
         full.textures_delta.clear();
         shapes = full.shapes.len();
@@ -129,7 +204,10 @@ fn every_page_draws_and_speaks_slovak() {
         for (name, view) in views() {
             for page in Page::ALL {
                 for (size, dark) in [([1200.0, 800.0], false), ([900.0, 620.0], true)] {
-                    let mut st = UiState { page, ..Default::default() };
+                    let mut st = UiState {
+                        page,
+                        ..Default::default()
+                    };
                     st.query = view.search.query.clone();
                     let (out, shapes) = draw(&view, &mut st, size, dark);
                     assert!(shapes > 10, "{name} {page:?} drew nothing");
@@ -138,14 +216,26 @@ fn every_page_draws_and_speaks_slovak() {
                     assert!(st.requests.is_empty());
                 }
             }
-            let mut st = UiState { problem: Some("The file could not be opened."), confirm: Some(Confirm::Document(1, "a.pdf".into())), ..Default::default() };
+            let mut st = UiState {
+                problem: Some("The file could not be opened."),
+                confirm: Some(Confirm::Document(1, "a.pdf".into())),
+                ..Default::default()
+            };
             draw(&view, &mut st, [900.0, 620.0], false);
-            let mut st = UiState { confirm: Some(Confirm::Model(FAKE_EMBED_A.into(), "Test search A")), words_off: true, scroll_to: Some(1), ..Default::default() };
+            let mut st = UiState {
+                confirm: Some(Confirm::Model(FAKE_EMBED_A.into(), "Test search A")),
+                words_off: true,
+                scroll_to: Some(1),
+                ..Default::default()
+            };
             draw(&view, &mut st, [900.0, 620.0], false);
         }
     }
     crate::i18n::set_code("sk");
-    let missing: Vec<String> = crate::i18n::missing().into_iter().filter(|m| m != ".").collect();
+    let missing: Vec<String> = crate::i18n::missing()
+        .into_iter()
+        .filter(|m| m != ".")
+        .collect();
     assert!(missing.is_empty(), "lang/sk.txt lacks: {missing:#?}");
 }
 
@@ -161,22 +251,39 @@ struct Window {
 impl Window {
     fn new(view: View) -> Window {
         crate::i18n::set_code("en");
-        let mut w = Window { ctx: egui::Context::default(), st: UiState::default(), view, texts: Vec::new() };
+        let mut w = Window {
+            ctx: egui::Context::default(),
+            st: UiState::default(),
+            view,
+            texts: Vec::new(),
+        };
         w.frame(vec![]);
         w.frame(vec![]);
         w
     }
 
     fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Cmd> {
-        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, [1200.0, 800.0].into())), events, ..Default::default() };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                [1200.0, 800.0].into(),
+            )),
+            events,
+            ..Default::default()
+        };
         let mut out = Vec::new();
-        let mut full = self.ctx.run_ui(input, |ui| out.extend(crate::gui::shell(ui, &self.view, &mut self.st)));
+        let mut full = self.ctx.run_ui(input, |ui| {
+            out.extend(crate::gui::shell(ui, &self.view, &mut self.st))
+        });
         full.textures_delta.clear();
         self.texts = full
             .shapes
             .iter()
             .filter_map(|s| match &s.shape {
-                egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect().center())),
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.visual_bounding_rect().center(),
+                )),
                 _ => None,
             })
             .collect();
@@ -184,8 +291,18 @@ impl Window {
     }
 
     fn click(&mut self, text: &str) -> Vec<Cmd> {
-        let pos = self.texts.iter().find(|(t, _)| t == text).unwrap_or_else(|| panic!("no {text} on screen")).1;
-        let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let pos = self
+            .texts
+            .iter()
+            .find(|(t, _)| t == text)
+            .unwrap_or_else(|| panic!("no {text} on screen"))
+            .1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
         let mut out = self.frame(vec![egui::Event::PointerMoved(pos), button(true)]);
         out.extend(self.frame(vec![button(false)]));
         out.extend(self.frame(vec![]));
@@ -199,27 +316,46 @@ fn typing_and_pressing_enter_searches() {
     view.search = SearchState::default();
     let mut w = Window::new(view);
     assert!(w.frame(vec![egui::Event::Text("nájom".into())]).is_empty());
-    let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    let enter = egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
     let out = w.frame(vec![enter]);
-    assert!(matches!(&out[..], [Cmd::Search { query, words: true, .. }] if query == "nájom"), "{out:?}");
+    assert!(
+        matches!(&out[..], [Cmd::Search { query, words: true, .. }] if query == "nájom"),
+        "{out:?}"
+    );
 }
 
 #[test]
 fn switching_a_filter_off_searches_again() {
     let mut w = Window::new(full());
     let out = w.click("exact words");
-    assert!(matches!(&out[..], [Cmd::Search { query, words: false, .. }] if query == "faktúra splatnosť"), "{out:?}");
+    assert!(
+        matches!(&out[..], [Cmd::Search { query, words: false, .. }] if query == "faktúra splatnosť"),
+        "{out:?}"
+    );
 }
 
 #[test]
 fn search_keeps_the_filter_and_never_leaves_nothing_to_search_by() {
     let view = full();
     let mut st = UiState::default();
-    assert!(matches!(search_cmd(&view, &st, "a".into()), Cmd::Search { words: true, models, .. } if models == [FAKE_EMBED_A]));
+    assert!(
+        matches!(search_cmd(&view, &st, "a".into()), Cmd::Search { words: true, models, .. } if models == [FAKE_EMBED_A])
+    );
     st.words_off = true;
-    assert!(matches!(search_cmd(&view, &st, "a".into()), Cmd::Search { words: false, .. }));
+    assert!(matches!(
+        search_cmd(&view, &st, "a".into()),
+        Cmd::Search { words: false, .. }
+    ));
     st.off.insert(FAKE_EMBED_A.into());
-    assert!(matches!(search_cmd(&view, &st, "a".into()), Cmd::Search { words: true, models, .. } if models.is_empty()));
+    assert!(
+        matches!(search_cmd(&view, &st, "a".into()), Cmd::Search { words: true, models, .. } if models.is_empty())
+    );
 }
 
 /// The text between the quotes that start at the beginning of `s`.
@@ -249,8 +385,20 @@ fn every_written_text_is_in_the_slovak_file() {
         include_str!("../../../engine/src/worker.rs"),
     ];
     let calls = [
-        "tr(", "trf(", "rt(", "title(ui, ", "heading(ui, ", "text(ui, ", "muted(ui, ", "button(ui, ", "switch(ui, on, ", "close_button(ui, ", "notice(", "problem = Some(",
-        "notice = Some(", "drop_zone(ui, st, ",
+        "tr(",
+        "trf(",
+        "rt(",
+        "title(ui, ",
+        "heading(ui, ",
+        "text(ui, ",
+        "muted(ui, ",
+        "button(ui, ",
+        "switch(ui, on, ",
+        "close_button(ui, ",
+        "notice(",
+        "problem = Some(",
+        "notice = Some(",
+        "drop_zone(ui, st, ",
     ];
     let mut keys = std::collections::BTreeSet::new();
     for source in sources {
@@ -264,10 +412,21 @@ fn every_written_text_is_in_the_slovak_file() {
     let real = rustyrag_models::LocalModels::new(data_dir().join("models"));
     let fake = FakeModels::default();
     let about = |m: ModelInfo| m.about.to_string();
-    keys.extend(real.catalog().into_iter().map(about).chain(fake.catalog().into_iter().map(about)));
+    keys.extend(
+        real.catalog()
+            .into_iter()
+            .map(about)
+            .chain(fake.catalog().into_iter().map(about)),
+    );
     keys.extend(Page::ALL.iter().map(|p| p.title().to_string()));
-    let known: std::collections::HashSet<&str> = crate::i18n::parse(crate::i18n::LANGS[0].text()).iter().map(|(k, _)| *k).collect();
-    let missing: Vec<&String> = keys.iter().filter(|k| k.as_str() != "." && k.as_str() != "RustyRag" && !known.contains(k.as_str())).collect();
+    let known: std::collections::HashSet<&str> = crate::i18n::parse(crate::i18n::LANGS[0].text())
+        .iter()
+        .map(|(k, _)| *k)
+        .collect();
+    let missing: Vec<&String> = keys
+        .iter()
+        .filter(|k| k.as_str() != "." && k.as_str() != "RustyRag" && !known.contains(k.as_str()))
+        .collect();
     assert!(keys.len() > 80, "the scan found too little: {}", keys.len());
     assert!(missing.is_empty(), "lang/sk.txt lacks: {missing:#?}");
 }
@@ -276,7 +435,30 @@ fn every_written_text_is_in_the_slovak_file() {
 fn placeholders_match_in_every_translation() {
     for lang in &crate::i18n::LANGS {
         for (en, other) in crate::i18n::parse(lang.text()) {
-            assert_eq!(en.matches("{}").count(), other.matches("{}").count(), "{en}");
+            assert_eq!(
+                en.matches("{}").count(),
+                other.matches("{}").count(),
+                "{en}"
+            );
         }
     }
+}
+
+#[test]
+fn a_pause_in_typing_searches_once() {
+    let mut view = full();
+    view.search = SearchState::default();
+    let mut w = Window::new(view);
+    assert!(
+        w.frame(vec![egui::Event::Text("nájom".into())]).is_empty(),
+        "not at every key"
+    );
+    let mut found = Vec::new();
+    for _ in 0..120 {
+        found.extend(w.frame(vec![]));
+    }
+    assert!(
+        matches!(&found[..], [Cmd::Typing { query, .. }] if query == "nájom"),
+        "{found:?}"
+    );
 }

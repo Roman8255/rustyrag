@@ -1,6 +1,9 @@
 //! Ties files, database and models together on background threads.
 //! The window and the web server only send [`Cmd`]s and read [`View`].
-use rustyrag_core::{Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem, Reranker, Settings, WORDS};
+use rustyrag_core::{
+    Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem,
+    Reranker, Settings, WORDS,
+};
 use rustyrag_store::Store;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
@@ -16,7 +19,18 @@ pub enum Cmd {
     Remove(i64),
     Retry(i64),
     /// `models` and `words` are the filter of this one search.
-    Search { query: String, models: Vec<String>, words: bool },
+    Search {
+        query: String,
+        models: Vec<String>,
+        words: bool,
+    },
+    /// The same, while the person is still typing: quick, unsorted and not remembered.
+    Typing {
+        query: String,
+        models: Vec<String>,
+        words: bool,
+    },
+    ForgetHistory,
     /// Write an answer to the last search from its passages.
     Ask,
     StopAnswer,
@@ -64,6 +78,8 @@ pub struct View {
     pub models: Vec<ModelState>,
     pub settings: Settings,
     pub search: SearchState,
+    /// The latest searches, newest first.
+    pub recent: Vec<String>,
     /// A short English message for the user (translation key), e.g. after adding files.
     pub notice: Option<String>,
     /// Work is waiting or running.
@@ -81,7 +97,11 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 impl Engine {
     /// `wake` is called whenever [`View`] changed.
-    pub fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) -> anyhow::Result<Engine> {
+    pub fn start(
+        dir: PathBuf,
+        models: Arc<dyn ModelProvider>,
+        wake: Wake,
+    ) -> anyhow::Result<Engine> {
         worker::start(dir, models, wake)
     }
 

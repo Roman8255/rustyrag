@@ -13,12 +13,20 @@ fn main() -> anyhow::Result<()> {
     let catalog = models.catalog();
     if ids.is_empty() {
         for m in &catalog {
-            println!("{:24} {:>5} MB  installed: {}", m.id, m.size_mb, models.installed(m.id));
+            println!(
+                "{:24} {:>5} MB  installed: {}",
+                m.id,
+                m.size_mb,
+                models.installed(m.id)
+            );
         }
         return Ok(());
     }
     // a wrong name must stop everything before the first byte is fetched
-    anyhow::ensure!(ids.iter().all(|id| catalog.iter().any(|m| m.id == id)), "unknown model in {ids:?}");
+    anyhow::ensure!(
+        ids.iter().all(|id| catalog.iter().any(|m| m.id == id)),
+        "unknown model in {ids:?}"
+    );
     for id in &ids {
         let started = std::time::Instant::now();
         let mut shown = 0;
@@ -30,7 +38,11 @@ fn main() -> anyhow::Result<()> {
             }
             true
         })?;
-        println!("{id}: ready after {:.0} s in {}", started.elapsed().as_secs_f32(), models.dir.join(id).display());
+        println!(
+            "{id}: ready after {:.0} s in {}",
+            started.elapsed().as_secs_f32(),
+            models.dir.join(id).display()
+        );
     }
     Ok(())
 }

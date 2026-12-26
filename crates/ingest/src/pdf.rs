@@ -15,14 +15,19 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<Page>, Problem> {
     check_streams(bytes)?;
     let mut doc = Document::load_mem(bytes).map_err(|e| unreadable(e.to_string()))?;
     if doc.is_encrypted() {
-        doc.decrypt("").map_err(|_| unreadable("password protected"))?;
+        doc.decrypt("")
+            .map_err(|_| unreadable("password protected"))?;
     }
     check_parents(&doc)?;
     // Pictures hold no text, but pdf-extract would read them as drawing commands.
     let mut pictures = false;
     for object in doc.objects.values_mut() {
         if let Object::Stream(s) = object {
-            if s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image") {
+            if s.dict
+                .get(b"Subtype")
+                .and_then(Object::as_name)
+                .is_ok_and(|n| n == b"Image")
+            {
                 pictures = true;
                 s.dict.remove(b"Filter");
                 s.set_content(Vec::new());
@@ -33,12 +38,18 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<Page>, Problem> {
     let mut pages = Vec::new();
     let (mut failed, mut total) = (false, 0);
     for (number, id) in doc.get_pages() {
-        let text = catch_unwind(AssertUnwindSafe(|| page_text(&doc, number, id))).ok().flatten();
+        let text = catch_unwind(AssertUnwindSafe(|| page_text(&doc, number, id)))
+            .ok()
+            .flatten();
         match text {
             Some(text) => {
                 total += text.len();
                 if !text.trim().is_empty() {
-                    pages.push(Page { number: Some(number), label: None, text });
+                    pages.push(Page {
+                        number: Some(number),
+                        label: None,
+                        text,
+                    });
                 }
             }
             None => failed = true,
@@ -51,7 +62,11 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<Page>, Problem> {
         if doc.get_pages().is_empty() {
             return Err(unreadable("the PDF has no pages"));
         }
-        return Err(if failed && !pictures { unreadable("the text of the PDF cannot be read") } else { Problem::NoText });
+        return Err(if failed && !pictures {
+            unreadable("the text of the PDF cannot be read")
+        } else {
+            Problem::NoText
+        });
     }
     Ok(pages)
 }
@@ -84,15 +99,25 @@ fn inherited_resources(doc: &Document, page: ObjectId) -> Option<&Dictionary> {
 
 /// Follows the forms a page draws the way pdf-extract will. `None` if they nest too deep
 /// (a form that draws itself) or multiply too much.
-fn check_forms(doc: &Document, content: &[u8], resources: Option<&Dictionary>, depth: u32, budget: &mut u32) -> Option<()> {
-    let Ok(content) = Content::decode(content) else { return Some(()) };
+fn check_forms(
+    doc: &Document,
+    content: &[u8],
+    resources: Option<&Dictionary>,
+    depth: u32,
+    budget: &mut u32,
+) -> Option<()> {
+    let Ok(content) = Content::decode(content) else {
+        return Some(());
+    };
     for op in content.operations {
         if op.operator != "Do" {
             continue;
         }
         let form = (|| {
             let name = op.operands.first()?.as_name().ok()?;
-            let all = resolve(doc, resources?.get(b"XObject").ok()?)?.as_dict().ok()?;
+            let all = resolve(doc, resources?.get(b"XObject").ok()?)?
+                .as_dict()
+                .ok()?;
             resolve(doc, all.get(name).ok()?)?.as_stream().ok()
         })();
         let Some(form) = form else { continue };
@@ -100,8 +125,14 @@ fn check_forms(doc: &Document, content: &[u8], resources: Option<&Dictionary>, d
         if depth >= 12 {
             return None;
         }
-        let own = form.dict.get(b"Resources").ok().and_then(|r| resolve(doc, r)?.as_dict().ok());
-        let inner = form.decompressed_content().unwrap_or_else(|_| form.content.clone());
+        let own = form
+            .dict
+            .get(b"Resources")
+            .ok()
+            .and_then(|r| resolve(doc, r)?.as_dict().ok());
+        let inner = form
+            .decompressed_content()
+            .unwrap_or_else(|_| form.content.clone());
         check_forms(doc, &inner, own.or(resources), depth + 1, budget)?;
     }
     Some(())
@@ -117,7 +148,11 @@ fn check_parents(doc: &Document) -> Result<(), Problem> {
             if !path.insert(id) || path.len() > 256 {
                 return Err(unreadable("the PDF is damaged (its pages go in a circle)"));
             }
-            match doc.get_dictionary(id).and_then(|d| d.get(b"Parent")).and_then(Object::as_reference) {
+            match doc
+                .get_dictionary(id)
+                .and_then(|d| d.get(b"Parent"))
+                .and_then(Object::as_reference)
+            {
                 Ok(parent) => id = parent,
                 Err(_) => break,
             }
@@ -141,7 +176,9 @@ fn check_streams(bytes: &[u8]) -> Result<(), Problem> {
             // A broken stream is for the parser to judge; only its size matters here.
             let mut buffer = [0; 16 * 1024];
             while let Ok(n @ 1..) = inflated.read(&mut buffer) {
-                left = left.checked_sub(n as u64).ok_or_else(|| unreadable("unpacks to more than 300 MB"))?;
+                left = left
+                    .checked_sub(n as u64)
+                    .ok_or_else(|| unreadable("unpacks to more than 300 MB"))?;
             }
         }
     }

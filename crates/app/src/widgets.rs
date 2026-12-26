@@ -2,7 +2,10 @@
 //! Sizes are generous on purpose: easy to read and easy to hit.
 use crate::icons::{self, Icon};
 use crate::theme::pal;
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Frame, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui};
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Frame, Margin, Rect, Response, RichText,
+    Sense, Stroke, StrokeKind, Ui,
+};
 
 /// A translated text. The argument is the English sentence.
 pub fn rt(s: &str, size: f32, color: Color32) -> RichText {
@@ -17,7 +20,12 @@ pub fn raw(s: impl Into<String>, size: f32, color: Color32) -> RichText {
 /// Outline of the control that the keyboard would press now.
 pub fn focus_ring(ui: &Ui, rect: Rect, radius: f32, resp: &Response) {
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect, radius, Stroke::new(2.0, pal(ui).blue), StrokeKind::Outside);
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(2.0, pal(ui).blue),
+            StrokeKind::Outside,
+        );
     }
 }
 
@@ -71,9 +79,13 @@ pub fn tinted<R>(ui: &mut Ui, fill: Color32, border: Color32, add: impl FnOnce(&
 }
 
 pub fn badge(ui: &mut Ui, s: &str, fg: Color32, bg: Color32) {
-    Frame::new().fill(bg).corner_radius(CornerRadius::same(11)).inner_margin(Margin::symmetric(10, 3)).show(ui, |ui| {
-        ui.label(raw(s, 12.5, fg).strong());
-    });
+    Frame::new()
+        .fill(bg)
+        .corner_radius(CornerRadius::same(11))
+        .inner_margin(Margin::symmetric(10, 3))
+        .show(ui, |ui| {
+            ui.label(raw(s, 12.5, fg).strong());
+        });
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -97,7 +109,11 @@ pub fn button_raw(ui: &mut Ui, label: &str, kind: Kind) -> Response {
         Kind::Secondary => (p.ink, p.surface, Stroke::new(1.0, p.border)),
         Kind::Danger => (p.bad, p.surface, Stroke::new(1.0, p.border)),
     };
-    let btn = egui::Button::new(raw(label, 14.5, fg).strong()).fill(bg).stroke(stroke).corner_radius(CornerRadius::same(10)).min_size(vec2(0.0, 38.0));
+    let btn = egui::Button::new(raw(label, 14.5, fg).strong())
+        .fill(bg)
+        .stroke(stroke)
+        .corner_radius(CornerRadius::same(10))
+        .min_size(vec2(0.0, 38.0));
     let r = ui.add(btn);
     focus_ring(ui, r.rect, 10.0, &r);
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -107,7 +123,9 @@ pub fn button_raw(ui: &mut Ui, label: &str, kind: Kind) -> Response {
 pub fn icon_button(ui: &mut Ui, icon: Icon, s: &str, kind: Kind) -> Response {
     let p = pal(ui);
     let label = crate::i18n::tr(s);
-    let galley = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(14.5), p.ink);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.clone(), FontId::proportional(14.5), p.ink);
     let (r, resp) = ui.allocate_exact_size(vec2(galley.size().x + 56.0, 40.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let (fg, bg) = match kind {
@@ -115,13 +133,29 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, s: &str, kind: Kind) -> Response {
         Kind::Secondary => (p.ink, p.surface),
         Kind::Danger => (p.bad, p.surface),
     };
-    let bg = if resp.hovered() && kind != Kind::Primary { p.hover } else { bg };
+    let bg = if resp.hovered() && kind != Kind::Primary {
+        p.hover
+    } else {
+        bg
+    };
     ui.painter().rect_filled(r, 10.0, bg);
     if kind != Kind::Primary {
-        ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0, p.border), StrokeKind::Inside);
+        ui.painter()
+            .rect_stroke(r, 10.0, Stroke::new(1.0, p.border), StrokeKind::Inside);
     }
-    icons::draw(ui.painter(), icon, Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(18.0, 18.0)), fg);
-    ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.5), fg);
+    icons::draw(
+        ui.painter(),
+        icon,
+        Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(18.0, 18.0)),
+        fg,
+    );
+    ui.painter().text(
+        pos2(r.left() + 42.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(14.5),
+        fg,
+    );
     focus_ring(ui, r, 10.0, &resp);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -137,26 +171,49 @@ pub fn close_button(ui: &mut Ui, tip: &str) -> Response {
     }
     icons::draw(ui.painter(), Icon::Close, r.shrink(8.0), p.ink2);
     focus_ring(ui, r.shrink(1.0), 9.0, &resp);
-    resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+    resp.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A filter that is on or off, with a tick when on. `label` is shown as it is.
 pub fn chip(ui: &mut Ui, label: &str, on: bool) -> Response {
     let p = pal(ui);
     let font = FontId::proportional(14.0);
-    let w = ui.painter().layout_no_wrap(label.into(), font.clone(), p.ink).size().x;
+    let w = ui
+        .painter()
+        .layout_no_wrap(label.into(), font.clone(), p.ink)
+        .size()
+        .x;
     let (r, resp) = ui.allocate_exact_size(vec2(w + 46.0, 34.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
-    let bg = if on { p.blue_soft } else if resp.hovered() { p.hover } else { p.surface };
+    let bg = if on {
+        p.blue_soft
+    } else if resp.hovered() {
+        p.hover
+    } else {
+        p.surface
+    };
     ui.painter().rect_filled(r, 17.0, bg);
-    ui.painter().rect_stroke(r, 17.0, Stroke::new(1.0, if on { p.blue } else { p.border }), StrokeKind::Inside);
+    ui.painter().rect_stroke(
+        r,
+        17.0,
+        Stroke::new(1.0, if on { p.blue } else { p.border }),
+        StrokeKind::Inside,
+    );
     let mark = Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(16.0, 16.0));
     if on {
         icons::draw(ui.painter(), Icon::Check, mark, p.blue);
     } else {
-        ui.painter().circle_stroke(mark.center(), 6.0, Stroke::new(1.5, p.ink3));
+        ui.painter()
+            .circle_stroke(mark.center(), 6.0, Stroke::new(1.5, p.ink3));
     }
-    ui.painter().text(pos2(r.left() + 33.0, r.center().y), Align2::LEFT_CENTER, label, font, if on { p.blue } else { p.ink2 });
+    ui.painter().text(
+        pos2(r.left() + 33.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        if on { p.blue } else { p.ink2 },
+    );
     focus_ring(ui, r, 17.0, &resp);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -171,24 +228,51 @@ pub fn switch(ui: &mut Ui, on: bool, s: &str) -> bool {
 pub fn switch_raw(ui: &mut Ui, on: bool, label: &str) -> bool {
     let p = pal(ui);
     let font = FontId::proportional(14.5);
-    let w = ui.painter().layout_no_wrap(label.into(), font.clone(), p.ink).size().x;
+    let w = ui
+        .painter()
+        .layout_no_wrap(label.into(), font.clone(), p.ink)
+        .size()
+        .x;
     let (r, resp) = ui.allocate_exact_size(vec2(w + 56.0, 34.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
     let track = Rect::from_min_size(pos2(r.left() + 2.0, r.center().y - 12.0), vec2(44.0, 24.0));
-    ui.painter().rect_filled(track, 12.0, if on { p.blue } else { p.ink3 });
-    let x = if on { track.right() - 12.0 } else { track.left() + 12.0 };
-    ui.painter().circle_filled(pos2(x, track.center().y), 9.0, Color32::WHITE);
-    ui.painter().text(pos2(track.right() + 10.0, r.center().y), Align2::LEFT_CENTER, label, font, p.ink);
+    ui.painter()
+        .rect_filled(track, 12.0, if on { p.blue } else { p.ink3 });
+    let x = if on {
+        track.right() - 12.0
+    } else {
+        track.left() + 12.0
+    };
+    ui.painter()
+        .circle_filled(pos2(x, track.center().y), 9.0, Color32::WHITE);
+    ui.painter().text(
+        pos2(track.right() + 10.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        p.ink,
+    );
     focus_ring(ui, r, 8.0, &resp);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 /// Inset segmented control; labels are shown as they are. Returns true when the selection changed.
 pub fn seg(ui: &mut Ui, id: &str, sel: &mut usize, labels: &[String]) -> bool {
     let p = pal(ui);
     let font = FontId::proportional(14.5);
-    let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), font.clone(), p.ink).size().x + 40.0).collect();
-    let (rect, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 8.0, 42.0), Sense::hover());
+    let widths: Vec<f32> = labels
+        .iter()
+        .map(|l| {
+            ui.painter()
+                .layout_no_wrap(l.clone(), font.clone(), p.ink)
+                .size()
+                .x
+                + 40.0
+        })
+        .collect();
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 8.0, 42.0), Sense::hover());
     ui.painter().rect_filled(rect, 11.0, p.track);
     let inner = rect.shrink(4.0);
     let mut changed = false;
@@ -197,12 +281,21 @@ pub fn seg(ui: &mut Ui, id: &str, sel: &mut usize, labels: &[String]) -> bool {
         let r = Rect::from_min_size(pos2(x, inner.top()), vec2(w, inner.height()));
         x += w;
         let resp = ui.interact(r, ui.scope_id().with((id, i)), Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, *sel == i, l));
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::RadioButton, true, *sel == i, l)
+        });
         if *sel == i {
             ui.painter().rect_filled(r, 8.0, p.blue_soft);
-            ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, p.blue), StrokeKind::Inside);
+            ui.painter()
+                .rect_stroke(r, 8.0, Stroke::new(1.0, p.blue), StrokeKind::Inside);
         }
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, l, font.clone(), if *sel == i { p.blue } else { p.ink2 });
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            l,
+            font.clone(),
+            if *sel == i { p.blue } else { p.ink2 },
+        );
         focus_ring(ui, r, 8.0, &resp);
         if resp.clicked() && *sel != i {
             *sel = i;

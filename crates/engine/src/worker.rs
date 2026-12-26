@@ -35,7 +35,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub(crate) fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) -> anyhow::Result<Engine> {
+pub(crate) fn start(
+    dir: PathBuf,
+    models: Arc<dyn ModelProvider>,
+    wake: Wake,
+) -> anyhow::Result<Engine> {
     std::fs::create_dir_all(dir.join("files"))?;
     let store = Store::open(&dir.join("library.db"))?;
     let view = Arc::new(Mutex::new(View::default()));
@@ -63,7 +67,9 @@ pub(crate) fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) ->
         }
     }
     w.publish();
-    std::thread::Builder::new().name("rustyrag-engine".into()).spawn(move || w.run(rx))?;
+    std::thread::Builder::new()
+        .name("rustyrag-engine".into())
+        .spawn(move || w.run(rx))?;
     Ok(Engine { tx, view })
 }
 
@@ -92,11 +98,18 @@ impl Worker {
     }
 
     fn active_models(&self) -> Vec<String> {
-        self.settings.search_models.iter().filter(|m| self.models.installed(m)).cloned().collect()
+        self.settings
+            .search_models
+            .iter()
+            .filter(|m| self.models.installed(m))
+            .cloned()
+            .collect()
     }
 
     fn pending_model(&self) -> Option<String> {
-        self.active_models().into_iter().find(|m| !self.errors.contains_key(m) && self.store.coverage(m).is_ok_and(|(a, b)| a < b))
+        self.active_models().into_iter().find(|m| {
+            !self.errors.contains_key(m) && self.store.coverage(m).is_ok_and(|(a, b)| a < b)
+        })
     }
 
     fn has_work(&self) -> bool {
@@ -112,7 +125,10 @@ impl Worker {
                 }
             }
             Msg::Downloaded(id, result) => {
-                let cancelled = self.downloads.remove(&id).is_some_and(|d| d.1.load(Ordering::Relaxed));
+                let cancelled = self
+                    .downloads
+                    .remove(&id)
+                    .is_some_and(|d| d.1.load(Ordering::Relaxed));
                 match result {
                     Ok(()) => self.enable(&id),
                     Err(e) if !cancelled => {
@@ -128,11 +144,19 @@ impl Worker {
     /// A model that was just downloaded is put to use: nobody downloads one to leave it off.
     fn enable(&mut self, id: &str) {
         self.errors.remove(id);
-        match self.models.catalog().iter().find(|m| m.id == id).map(|m| m.kind) {
+        match self
+            .models
+            .catalog()
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| m.kind)
+        {
             Some(ModelKind::Search) if !self.settings.search_models.iter().any(|m| m == id) => {
                 self.settings.search_models.push(id.into());
             }
-            Some(ModelKind::Answer) if self.settings.answer_model.is_none() => self.settings.answer_model = Some(id.into()),
+            Some(ModelKind::Answer) if self.settings.answer_model.is_none() => {
+                self.settings.answer_model = Some(id.into())
+            }
             _ => {}
         }
         self.save_settings();
@@ -173,7 +197,21 @@ impl Worker {
                 let _ = self.store.set_status(id, &DocStatus::Waiting);
                 self.queue.push_back(id);
             }
-            Cmd::Search { query, models, words } => self.search(query, models, words),
+            Cmd::Search {
+                query,
+                models,
+                words,
+            } => self.search(query, models, words, true),
+            Cmd::Typing {
+                query,
+                models,
+                words,
+            } => self.search(query, models, words, false),
+            Cmd::ForgetHistory => {
+                if let Err(e) = self.store.forget_history() {
+                    eprintln!("could not forget: {e}");
+                }
+            }
             Cmd::Ask => self.ask(),
             Cmd::StopAnswer => {
                 self.answering.fetch_add(1, Ordering::SeqCst);
@@ -209,7 +247,8 @@ impl Worker {
             }
             Cmd::Settings(s) => {
                 self.settings = s;
-                self.embedders.retain(|id, _| self.settings.search_models.contains(id));
+                self.embedders
+                    .retain(|id, _| self.settings.search_models.contains(id));
                 self.errors.clear();
                 self.save_settings();
             }
@@ -218,7 +257,11 @@ impl Worker {
     }
 
     fn document(&self, id: i64) -> Option<Document> {
-        self.store.documents(&[]).ok()?.into_iter().find(|d| d.id == id)
+        self.store
+            .documents(&[])
+            .ok()?
+            .into_iter()
+            .find(|d| d.id == id)
     }
 
     fn add(&mut self, paths: &[PathBuf]) {
@@ -250,11 +293,19 @@ impl Worker {
     /// Copy a file into the library. `false` when the same content is there already.
     fn keep(&mut self, file: &Path) -> anyhow::Result<bool> {
         let bytes = std::fs::read(file)?;
-        let hash: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-        let name = file.file_name().and_then(|n| n.to_str()).ok_or_else(|| anyhow::anyhow!("no file name"))?;
+        let hash: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let name = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| anyhow::anyhow!("no file name"))?;
         let folder = self.dir.join("files").join(&hash[..16]);
         let copy = folder.join(name);
-        let (id, new) = self.store.add_document(name, &copy, bytes.len() as u64, &hash)?;
+        let (id, new) = self
+            .store
+            .add_document(name, &copy, bytes.len() as u64, &hash)?;
         if new {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(&copy, &bytes)?;
@@ -278,13 +329,19 @@ impl Worker {
         let Some(doc) = self.document(id) else { return };
         let _ = self.store.set_status(id, &DocStatus::Reading);
         self.publish();
-        let result = if doc.path.exists() { rustyrag_ingest::extract(&doc.path) } else { Err(Problem::Missing) };
+        let result = if doc.path.exists() {
+            rustyrag_ingest::extract(&doc.path)
+        } else {
+            Err(Problem::Missing)
+        };
         let outcome = result.and_then(|pages| {
             let chunks = rustyrag_ingest::chunk(&pages);
             if chunks.is_empty() {
                 return Err(Problem::NoText);
             }
-            self.store.set_chunks(id, &chunks).map_err(|e| Problem::Unreadable(e.to_string()))
+            self.store
+                .set_chunks(id, &chunks)
+                .map_err(|e| Problem::Unreadable(e.to_string()))
         });
         if let Err(p) = outcome {
             let _ = self.store.set_status(id, &DocStatus::Failed(p));
@@ -296,30 +353,47 @@ impl Worker {
             let e = self.models.load_embedder(id)?;
             self.embedders.insert(id.into(), e);
         }
-        self.embedders.get_mut(id).ok_or_else(|| anyhow::anyhow!("model not loaded"))
+        self.embedders
+            .get_mut(id)
+            .ok_or_else(|| anyhow::anyhow!("model not loaded"))
     }
 
     fn index(&mut self, model: &str) -> anyhow::Result<()> {
         let batch = self.store.missing_vectors(model, BATCH)?;
         let (ids, texts): (Vec<i64>, Vec<String>) = batch.into_iter().unzip();
         let vectors = self.embedder(model)?.embed_passages(&texts)?;
-        anyhow::ensure!(vectors.len() == ids.len(), "the model returned {} vectors for {} passages", vectors.len(), ids.len());
-        self.store.put_vectors(model, &ids.into_iter().zip(vectors).collect::<Vec<_>>())
+        anyhow::ensure!(
+            vectors.len() == ids.len(),
+            "the model returned {} vectors for {} passages",
+            vectors.len(),
+            ids.len()
+        );
+        self.store
+            .put_vectors(model, &ids.into_iter().zip(vectors).collect::<Vec<_>>())
     }
 
-    fn search(&mut self, query: String, models: Vec<String>, words: bool) {
+    fn search(&mut self, query: String, models: Vec<String>, words: bool, finished: bool) {
         self.answering.fetch_add(1, Ordering::SeqCst);
         let query = query.trim().to_string();
         if query.is_empty() {
             lock(&self.view).search = SearchState::default();
             return;
         }
-        lock(&self.view).search = SearchState { query: query.clone(), searching: true, ..Default::default() };
+        if finished {
+            if let Err(e) = self.store.remember(&query) {
+                eprintln!("could not remember the search: {e}");
+            }
+        }
+        lock(&self.view).search = SearchState {
+            query: query.clone(),
+            searching: true,
+            ..Default::default()
+        };
         (self.wake)();
         let (mut vectors, mut used, mut partial) = (Vec::new(), Vec::new(), Vec::new());
         let provider = self.models.clone();
         for id in models.into_iter().filter(|m| provider.installed(m)) {
-            match self.embedder(&id).and_then(|e| e.embed_query(&query)) {
+            match self.query_vector(&id, &query) {
                 Ok(v) => {
                     if self.store.coverage(&id).is_ok_and(|(a, b)| a < b) {
                         partial.push(id.clone());
@@ -337,11 +411,18 @@ impl Worker {
         if words {
             used.push(WORDS.into());
         }
-        let sorter = self.sorter();
+        // sorting takes seconds: not for every pause in typing
+        let sorter = self.sorter().filter(|_| finished);
         let wanted = self.settings.results;
         // the sorting model picks from a wider field than what is shown
-        let field = if sorter.is_some() { wanted.max(self.settings.candidates) } else { wanted };
-        let hits = self.store.search(words.then_some(query.as_str()), &vectors, field);
+        let field = if sorter.is_some() {
+            wanted.max(self.settings.candidates)
+        } else {
+            wanted
+        };
+        let hits = self
+            .store
+            .search(words.then_some(query.as_str()), &vectors, field);
         let hits = hits.unwrap_or_else(|e| {
             eprintln!("search failed: {e}");
             self.notice("The search failed.");
@@ -357,7 +438,25 @@ impl Worker {
             }
         }
         hits.truncate(wanted);
-        lock(&self.view).search = SearchState { query, searching: false, hits, used, partial, answer: None };
+        lock(&self.view).search = SearchState {
+            query,
+            searching: false,
+            hits,
+            used,
+            partial,
+            answer: None,
+        };
+    }
+
+    fn query_vector(&mut self, model: &str, query: &str) -> anyhow::Result<Vec<f32>> {
+        if let Some(v) = self.store.query_vector(model, query)? {
+            return Ok(v);
+        }
+        let v = self.embedder(model)?.embed_query(query)?;
+        if let Err(e) = self.store.keep_query_vector(model, query, &v) {
+            eprintln!("could not keep the search: {e}");
+        }
+        Ok(v)
     }
 
     /// The sorting model to use for a search, if one is wanted and there.
@@ -368,7 +467,11 @@ impl Worker {
         self.models
             .catalog()
             .into_iter()
-            .find(|m| m.kind == ModelKind::Rerank && self.models.installed(m.id) && !self.errors.contains_key(m.id))
+            .find(|m| {
+                m.kind == ModelKind::Rerank
+                    && self.models.installed(m.id)
+                    && !self.errors.contains_key(m.id)
+            })
             .map(|m| m.id.to_string())
     }
 
@@ -379,10 +482,22 @@ impl Worker {
         if self.reranker.as_ref().is_none_or(|(have, _)| have != id) {
             self.reranker = Some((id.into(), self.models.load_reranker(id)?));
         }
-        let Some((_, model)) = self.reranker.as_mut() else { return Ok(()) };
-        let texts: Vec<String> = hits.iter().map(|h| rustyrag_store::titled(&self.store.opening(h.doc_id).unwrap_or_default(), &h.text)).collect();
+        let Some((_, model)) = self.reranker.as_mut() else {
+            return Ok(());
+        };
+        let texts: Vec<String> = hits
+            .iter()
+            .map(|h| {
+                rustyrag_store::titled(&self.store.opening(h.doc_id).unwrap_or_default(), &h.text)
+            })
+            .collect();
         let scores = model.scores(question, &texts)?;
-        anyhow::ensure!(scores.len() == hits.len(), "the model scored {} of {} passages", scores.len(), hits.len());
+        anyhow::ensure!(
+            scores.len() == hits.len(),
+            "the model scored {} of {} passages",
+            scores.len(),
+            hits.len()
+        );
         let mut scored: Vec<(f32, Hit)> = scores.into_iter().zip(hits.drain(..)).collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));
         hits.extend(scored.into_iter().map(|(score, mut h)| {
@@ -397,14 +512,27 @@ impl Worker {
             let v = lock(&self.view);
             (v.search.query.clone(), v.search.hits.clone())
         };
-        let Some(id) = self.settings.answer_model.clone().filter(|m| self.models.installed(m)) else { return };
+        let Some(id) = self
+            .settings
+            .answer_model
+            .clone()
+            .filter(|m| self.models.installed(m))
+        else {
+            return;
+        };
         if hits.is_empty() {
             return;
         }
         let number = self.answering.fetch_add(1, Ordering::SeqCst) + 1;
         lock(&self.view).search.answer = Some(Answer::default());
-        let (current, cached, view, wake, tx, models) =
-            (self.answering.clone(), self.answerer.clone(), self.view.clone(), self.wake.clone(), self.tx.clone(), self.models.clone());
+        let (current, cached, view, wake, tx, models) = (
+            self.answering.clone(),
+            self.answerer.clone(),
+            self.view.clone(),
+            self.wake.clone(),
+            self.tx.clone(),
+            self.models.clone(),
+        );
         std::thread::spawn(move || {
             let live = || current.load(Ordering::SeqCst) == number;
             let change = |f: &mut dyn FnMut(&mut Answer)| {
@@ -476,7 +604,11 @@ impl Worker {
             .map(|info| ModelState {
                 installed: self.models.installed(info.id),
                 downloading: self.downloads.get(info.id).map(|d| d.0),
-                indexed: if active.iter().any(|m| m == info.id) { self.store.coverage(info.id).unwrap_or_default() } else { (0, 0) },
+                indexed: if active.iter().any(|m| m == info.id) {
+                    self.store.coverage(info.id).unwrap_or_default()
+                } else {
+                    (0, 0)
+                },
                 error: self.errors.get(info.id).cloned(),
                 info,
             })
@@ -485,6 +617,7 @@ impl Worker {
         {
             let mut v = lock(&self.view);
             v.documents = documents;
+            v.recent = self.store.recent().unwrap_or_default();
             v.models = models;
             v.settings = self.settings.clone();
             v.busy = busy;
@@ -506,7 +639,9 @@ fn lock_free(cached: &Cached<dyn Answerer>, id: &str) -> Result<(), ()> {
 fn gather(path: &Path, in_folder: bool, depth: u32, out: &mut Vec<PathBuf>, skipped: &mut u32) {
     if path.is_dir() {
         if depth < 8 {
-            let Ok(entries) = std::fs::read_dir(path) else { return };
+            let Ok(entries) = std::fs::read_dir(path) else {
+                return;
+            };
             for e in entries.flatten() {
                 let hidden = e.file_name().to_string_lossy().starts_with('.');
                 // links are not followed: a folder must not lead out of itself
@@ -521,4 +656,3 @@ fn gather(path: &Path, in_folder: bool, depth: u32, out: &mut Vec<PathBuf>, skip
         *skipped += 1;
     }
 }
-

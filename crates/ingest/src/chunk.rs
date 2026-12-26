@@ -9,7 +9,11 @@ pub fn chunk(pages: &[Page]) -> Vec<Chunk> {
     let mut chunks = Vec::new();
     for page in pages {
         for text in split(&page.text) {
-            chunks.push(Chunk { page: page.number, label: page.label.clone(), text });
+            chunks.push(Chunk {
+                page: page.number,
+                label: page.label.clone(),
+                text,
+            });
         }
     }
     chunks
@@ -62,7 +66,14 @@ fn cut(c: &[char], start: usize, done: usize) -> Option<usize> {
         .or_else(|| find(half, &|i| line_end(c, i)))
         // An earlier line end, if that keeps the next line (a table row) in one piece.
         .or_else(|| {
-            find(done + 1, &|i| line_end(c, i)).filter(|&i| c[i..].iter().take(MAX + 1).position(|&x| x == '\n').unwrap_or(c.len() - i) <= MAX)
+            find(done + 1, &|i| line_end(c, i)).filter(|&i| {
+                c[i..]
+                    .iter()
+                    .take(MAX + 1)
+                    .position(|&x| x == '\n')
+                    .unwrap_or(c.len() - i)
+                    <= MAX
+            })
         })
         .or_else(|| find(half, &|i| sentence_end(c, i)))
         .or_else(|| find(half, &|i| c[i - 1].is_whitespace()))
@@ -86,21 +97,30 @@ mod tests {
     use super::*;
 
     fn page(number: u32, text: &str) -> Page {
-        Page { number: Some(number), label: None, text: text.into() }
+        Page {
+            number: Some(number),
+            label: None,
+            text: text.into(),
+        }
     }
 
     #[test]
     fn short_pages_stay_apart() {
         let chunks = chunk(&[page(1, "prvá strana"), page(2, "druhá strana")]);
         assert_eq!(chunks.len(), 2);
-        assert_eq!((chunks[1].page, chunks[1].text.as_str()), (Some(2), "druhá strana"));
+        assert_eq!(
+            (chunks[1].page, chunks[1].text.as_str()),
+            (Some(2), "druhá strana")
+        );
         assert!(chunk(&[]).is_empty());
         assert!(chunk(&[page(1, "  \n ")]).is_empty());
     }
 
     #[test]
     fn long_text_is_cut_at_sentences_with_overlap() {
-        let text: String = (0..200).map(|i| format!("Veta číslo {i} hovorí o účtovníctve a dôležitých úhradách. ")).collect();
+        let text: String = (0..200)
+            .map(|i| format!("Veta číslo {i} hovorí o účtovníctve a dôležitých úhradách. "))
+            .collect();
         let chunks = split(&text);
         assert!(chunks.len() > 5);
         for (a, b) in chunks.iter().zip(chunks.iter().skip(1)) {
@@ -116,13 +136,20 @@ mod tests {
     #[test]
     fn rows_are_never_split() {
         for width in [20, 100, 200, 700, 1150] {
-            let rows: Vec<String> = (0..60).map(|i| format!("Číslo: {i}; Popis: {}", "ž".repeat(width + i % 7))).collect();
+            let rows: Vec<String> = (0..60)
+                .map(|i| format!("Číslo: {i}; Popis: {}", "ž".repeat(width + i % 7)))
+                .collect();
             let chunks = split(&rows.join("\n"));
             for chunk in &chunks {
                 assert!(chunk.chars().count() <= MAX);
-                assert!(chunk.lines().all(|l| rows.iter().any(|r| r == l)), "a row was split at width {width}");
+                assert!(
+                    chunk.lines().all(|l| rows.iter().any(|r| r == l)),
+                    "a row was split at width {width}"
+                );
             }
-            assert!(rows.iter().all(|r| chunks.iter().any(|c| c.lines().any(|l| l == r))));
+            assert!(rows
+                .iter()
+                .all(|r| chunks.iter().any(|c| c.lines().any(|l| l == r))));
         }
     }
 
@@ -130,8 +157,16 @@ mod tests {
     fn text_without_any_break_and_mixed_lines_ends() {
         let chunks = split(&"ľ😀".repeat(5000));
         assert!(chunks.iter().all(|c| c.chars().count() <= MAX));
-        assert_eq!(chunks.iter().map(|c| c.chars().count()).sum::<usize>(), 10_000);
-        let text = format!("a\n{}\nb. {}\n\n{}", "x".repeat(3000), "y ".repeat(900), "z\n".repeat(2000));
+        assert_eq!(
+            chunks.iter().map(|c| c.chars().count()).sum::<usize>(),
+            10_000
+        );
+        let text = format!(
+            "a\n{}\nb. {}\n\n{}",
+            "x".repeat(3000),
+            "y ".repeat(900),
+            "z\n".repeat(2000)
+        );
         assert!(split(&text).iter().all(|c| c.chars().count() <= MAX));
     }
 }

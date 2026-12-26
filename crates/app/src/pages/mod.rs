@@ -45,7 +45,9 @@ impl Page {
     }
 
     pub fn from_name(name: &str) -> Option<Page> {
-        Page::ALL.into_iter().find(|p| p.title().eq_ignore_ascii_case(name))
+        Page::ALL
+            .into_iter()
+            .find(|p| p.title().eq_ignore_ascii_case(name))
     }
 }
 
@@ -89,19 +91,52 @@ pub struct UiState {
     pub problem: Option<&'static str>,
     /// The theme was chosen in Settings: `--dark` gives way.
     pub theme_picked: bool,
+    /// When the search text last changed and has not been looked for yet (seconds of the window).
+    pub typed_at: Option<f64>,
     /// The search box took the keyboard since the page was opened.
     pub search_focused: bool,
 }
 
 /// Search models that are downloaded and switched on in Settings.
 pub fn in_use(view: &View) -> Vec<&ModelState> {
-    view.models.iter().filter(|m| m.info.kind == ModelKind::Search && m.installed && view.settings.search_models.iter().any(|s| s == m.info.id)).collect()
+    view.models
+        .iter()
+        .filter(|m| {
+            m.info.kind == ModelKind::Search
+                && m.installed
+                && view.settings.search_models.iter().any(|s| s == m.info.id)
+        })
+        .collect()
 }
 
 /// The search for `query` with the filter of the window.
 pub fn search_cmd(view: &View, st: &UiState, query: String) -> Cmd {
-    let models: Vec<String> = in_use(view).iter().map(|m| m.info.id.to_string()).filter(|m| !st.off.contains(m)).collect();
-    Cmd::Search { words: !st.words_off || models.is_empty(), query, models }
+    let models: Vec<String> = in_use(view)
+        .iter()
+        .map(|m| m.info.id.to_string())
+        .filter(|m| !st.off.contains(m))
+        .collect();
+    Cmd::Search {
+        words: !st.words_off || models.is_empty(),
+        query,
+        models,
+    }
+}
+
+/// The quick search made while typing.
+pub fn typing_cmd(view: &View, st: &UiState, query: String) -> Cmd {
+    match search_cmd(view, st, query) {
+        Cmd::Search {
+            query,
+            models,
+            words,
+        } => Cmd::Typing {
+            query,
+            models,
+            words,
+        },
+        other => other,
+    }
 }
 
 /// The installed model that writes answers.
@@ -114,13 +149,21 @@ pub fn model_name(view: &View, id: &str) -> String {
     if id == rustyrag_core::WORDS {
         return crate::i18n::tr("exact words");
     }
-    view.models.iter().find(|m| m.info.id == id).map(|m| m.info.name.to_string()).unwrap_or_else(|| id.into())
+    view.models
+        .iter()
+        .find(|m| m.info.id == id)
+        .map(|m| m.info.name.to_string())
+        .unwrap_or_else(|| id.into())
 }
 
 /// A number with the decimal mark of the language.
 fn decimal(value: f64) -> String {
     let s = format!("{value:.1}");
-    if crate::i18n::tr(".") == "," { s.replace('.', ",") } else { s }
+    if crate::i18n::tr(".") == "," {
+        s.replace('.', ",")
+    } else {
+        s
+    }
 }
 
 pub fn size_text(bytes: u64) -> String {
@@ -142,7 +185,14 @@ pub fn download_controls(ui: &mut egui::Ui, m: &ModelState, out: &mut Vec<Cmd>) 
         let line = if total == 0 {
             crate::i18n::tr("Starting the download…")
         } else {
-            crate::i18n::trf("Downloading: {} of {} ({} %)", &[&size_text(done), &size_text(total), &percent(done, total).to_string()])
+            crate::i18n::trf(
+                "Downloading: {} of {} ({} %)",
+                &[
+                    &size_text(done),
+                    &size_text(total),
+                    &percent(done, total).to_string(),
+                ],
+            )
         };
         ui.label(widgets::raw(line, 14.0, p.ink));
         widgets::progress(ui, done as f32 / total.max(1) as f32);
@@ -152,21 +202,41 @@ pub fn download_controls(ui: &mut egui::Ui, m: &ModelState, out: &mut Vec<Cmd>) 
         return;
     }
     if let Some(e) = &m.error {
-        ui.label(widgets::rt("The download did not work. Check the internet connection and try again.", 14.0, p.bad)).on_hover_text(e);
+        ui.label(widgets::rt(
+            "The download did not work. Check the internet connection and try again.",
+            14.0,
+            p.bad,
+        ))
+        .on_hover_text(e);
     }
     let size = size_text(m.info.size_mb as u64 * 1_000_000);
-    let label = if m.error.is_some() { crate::i18n::tr("Try again") } else { crate::i18n::trf("Download ({})", &[&size]) };
+    let label = if m.error.is_some() {
+        crate::i18n::tr("Try again")
+    } else {
+        crate::i18n::trf("Download ({})", &[&size])
+    };
     if widgets::button_raw(ui, &label, Kind::Primary).clicked() {
         out.push(Cmd::Download(m.info.id.into()));
     }
 }
 
 /// A calm card that leads to a working model of `kind`: use the one here, or download the recommended one.
-pub fn model_offer(ui: &mut egui::Ui, view: &View, kind: ModelKind, title: &str, body: &str, out: &mut Vec<Cmd>) {
+pub fn model_offer(
+    ui: &mut egui::Ui,
+    view: &View,
+    kind: ModelKind,
+    title: &str,
+    body: &str,
+    out: &mut Vec<Cmd>,
+) {
     let p = pal(ui);
     let all = || view.models.iter().filter(move |m| m.info.kind == kind);
     let installed = all().find(|m| m.installed);
-    let pick = all().find(|m| m.downloading.is_some()).or(installed).or_else(|| all().find(|m| m.info.recommended)).or_else(|| all().next());
+    let pick = all()
+        .find(|m| m.downloading.is_some())
+        .or(installed)
+        .or_else(|| all().find(|m| m.info.recommended))
+        .or_else(|| all().next());
     let Some(m) = pick else { return };
     widgets::tinted(ui, p.blue_soft, p.blue_soft, |ui| {
         widgets::heading(ui, title);
@@ -202,31 +272,47 @@ pub fn add_buttons(ui: &mut egui::Ui, st: &mut UiState) {
 /// The large area that invites dropping files.
 pub fn drop_zone(ui: &mut egui::Ui, st: &mut UiState, heading: &str) {
     let p = pal(ui);
-    let frame = egui::Frame::new().fill(p.subtle).corner_radius(egui::CornerRadius::same(18)).inner_margin(egui::Margin::symmetric(24, 26));
-    frame.stroke(egui::Stroke::new(1.5, p.blue.gamma_multiply(0.5))).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.vertical_centered(|ui| {
-            widgets::disc(ui, Icon::Upload, 60.0, p.blue, p.blue_soft);
-            ui.add_space(4.0);
-            ui.label(widgets::rt(heading, 19.0, p.ink).strong());
-            widgets::muted(ui, "PDF, Word, Excel and text files. Your originals stay where they are.");
-            ui.add_space(8.0);
-            centered_row(ui, "add", |ui| add_buttons(ui, st));
+    let frame = egui::Frame::new()
+        .fill(p.subtle)
+        .corner_radius(egui::CornerRadius::same(18))
+        .inner_margin(egui::Margin::symmetric(24, 26));
+    frame
+        .stroke(egui::Stroke::new(1.5, p.blue.gamma_multiply(0.5)))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                widgets::disc(ui, Icon::Upload, 60.0, p.blue, p.blue_soft);
+                ui.add_space(4.0);
+                ui.label(widgets::rt(heading, 19.0, p.ink).strong());
+                widgets::muted(
+                    ui,
+                    "PDF, Word, Excel and text files. Your originals stay where they are.",
+                );
+                ui.add_space(8.0);
+                centered_row(ui, "add", |ui| add_buttons(ui, st));
+            });
         });
-    });
 }
 
 /// The same invitation in one line, for a library that has documents already.
 pub fn drop_line(ui: &mut egui::Ui, st: &mut UiState) {
     let p = pal(ui);
-    let frame = egui::Frame::new().fill(p.subtle).stroke(egui::Stroke::new(1.5, p.blue.gamma_multiply(0.5))).corner_radius(egui::CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(18, 14));
+    let frame = egui::Frame::new()
+        .fill(p.subtle)
+        .stroke(egui::Stroke::new(1.5, p.blue.gamma_multiply(0.5)))
+        .corner_radius(egui::CornerRadius::same(16))
+        .inner_margin(egui::Margin::symmetric(18, 14));
     frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             widgets::disc(ui, Icon::Upload, 44.0, p.blue, p.blue_soft);
             ui.add_space(4.0);
             ui.vertical(|ui| {
-                ui.label(widgets::rt("Drag files anywhere into this window, or choose them:", 15.0, p.ink));
+                ui.label(widgets::rt(
+                    "Drag files anywhere into this window, or choose them:",
+                    15.0,
+                    p.ink,
+                ));
                 widgets::row(ui, |ui| add_buttons(ui, st));
             });
         });
@@ -249,8 +335,19 @@ pub fn centered_row(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)
 }
 
 pub fn dashed(painter: &egui::Painter, r: egui::Rect, color: egui::Color32) {
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    painter.extend(egui::Shape::dashed_line(&pts, egui::Stroke::new(1.5, color.gamma_multiply(0.6)), 7.0, 6.0));
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    painter.extend(egui::Shape::dashed_line(
+        &pts,
+        egui::Stroke::new(1.5, color.gamma_multiply(0.6)),
+        7.0,
+        6.0,
+    ));
 }
 
 /// A line with an icon that says something needs attention.
@@ -270,23 +367,26 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     if st.page != Page::Search {
         st.search_focused = false;
     }
-    egui::ScrollArea::vertical().id_salt(st.page.title()).auto_shrink([false, false]).show(ui, |ui| {
-        let all = ui.available_width();
-        let width = (all - 56.0).min(860.0);
-        ui.horizontal(|ui| {
-            ui.add_space((all - width) / 2.0);
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 12.0;
-                ui.add_space(26.0);
-                match st.page {
-                    Page::Search => search::show(ui, view, st, out),
-                    Page::Documents => documents::show(ui, view, st, out),
-                    Page::Models => models::show(ui, view, st, out),
-                    Page::Settings => settings::show(ui, view, st, out),
-                }
-                ui.add_space(40.0);
+    egui::ScrollArea::vertical()
+        .id_salt(st.page.title())
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let all = ui.available_width();
+            let width = (all - 56.0).min(860.0);
+            ui.horizontal(|ui| {
+                ui.add_space((all - width) / 2.0);
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 12.0;
+                    ui.add_space(26.0);
+                    match st.page {
+                        Page::Search => search::show(ui, view, st, out),
+                        Page::Documents => documents::show(ui, view, st, out),
+                        Page::Models => models::show(ui, view, st, out),
+                        Page::Settings => settings::show(ui, view, st, out),
+                    }
+                    ui.add_space(40.0);
+                });
             });
         });
-    });
 }

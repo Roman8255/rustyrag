@@ -26,7 +26,10 @@ use std::sync::Arc;
 fn setup(args: &[String]) -> (PathBuf, Arc<dyn ModelProvider>) {
     if args.iter().any(|a| a == "--demo") {
         let dir = std::env::temp_dir().join(format!("rustyrag-demo-{}", std::process::id()));
-        return (dir, Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A, FAKE_ANSWER])));
+        return (
+            dir,
+            Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A, FAKE_ANSWER])),
+        );
     }
     let dir = data_dir();
     let models = Arc::new(LocalModels::new(dir.join("models")));
@@ -41,7 +44,9 @@ fn main() {
     let serve = args.iter().any(|a| a == "--serve");
     #[cfg(not(feature = "gui"))]
     let serve = true;
-    let result = if serve { server::run(&args, dir, models) } else {
+    let result = if serve {
+        server::run(&args, dir, models)
+    } else {
         #[cfg(feature = "gui")]
         {
             gui::run(&args, dir, models)

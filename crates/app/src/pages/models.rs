@@ -9,7 +9,12 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     widgets::title(ui, "Models");
     widgets::muted(ui, "A model is a helper that you download once. After that it works on this computer, without the internet.");
     if view.models.is_empty() {
-        widgets::card(ui, |ui| widgets::text(ui, "No models are available in this version. Search by words works without them."));
+        widgets::card(ui, |ui| {
+            widgets::text(
+                ui,
+                "No models are available in this version. Search by words works without them.",
+            )
+        });
         return;
     }
     for (kind, head, body) in [
@@ -39,54 +44,68 @@ fn card(ui: &mut egui::Ui, view: &View, m: &ModelState, st: &mut UiState, out: &
         ModelKind::Rerank => view.settings.rerank,
     };
     let active = m.installed && on;
-    widgets::tinted(ui, p.surface, if active { p.blue } else { p.border }, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(widgets::raw(m.info.name, 17.0, p.ink).strong());
-            if m.info.recommended {
-                widgets::badge(ui, &crate::i18n::tr("Recommended"), p.blue, p.blue_soft);
-            }
-            if active {
-                widgets::badge(ui, &crate::i18n::tr("In use"), p.ok, p.ok_soft);
-            } else if m.installed {
-                widgets::badge(ui, &crate::i18n::tr("Downloaded"), p.ink2, p.subtle);
-            }
-        });
-        widgets::text(ui, m.info.about);
-        let size = super::size_text(m.info.size_mb as u64 * 1_000_000);
-        ui.label(widgets::raw(crate::i18n::trf("Size: {}", &[&size]), 13.0, p.ink2));
-        ui.add_space(2.0);
-        if !m.installed {
-            super::download_controls(ui, m, out);
-            return;
-        }
-        ui.horizontal(|ui| {
-            if widgets::switch(ui, on, "Use this model") {
-                let mut s = view.settings.clone();
-                match m.info.kind {
-                    ModelKind::Search if on => s.search_models.retain(|x| x != id),
-                    ModelKind::Search => s.search_models.push(id.into()),
-                    ModelKind::Answer => s.answer_model = (!on).then(|| id.into()),
-                    ModelKind::Rerank => s.rerank = !on,
+    widgets::tinted(
+        ui,
+        p.surface,
+        if active { p.blue } else { p.border },
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(widgets::raw(m.info.name, 17.0, p.ink).strong());
+                if m.info.recommended {
+                    widgets::badge(ui, &crate::i18n::tr("Recommended"), p.blue, p.blue_soft);
                 }
-                out.push(Cmd::Settings(s));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::button(ui, "Remove", Kind::Danger).clicked() {
-                    st.confirm = Some(Confirm::Model(id.into(), m.info.name));
+                if active {
+                    widgets::badge(ui, &crate::i18n::tr("In use"), p.ok, p.ok_soft);
+                } else if m.installed {
+                    widgets::badge(ui, &crate::i18n::tr("Downloaded"), p.ink2, p.subtle);
                 }
             });
-        });
-        if let Some(e) = &m.error {
-            ui.label(widgets::rt("This model could not be started.", 14.0, p.bad)).on_hover_text(e);
-            if widgets::button(ui, "Try again", Kind::Secondary).clicked() {
-                // saving the settings again makes the engine try once more
-                out.push(Cmd::Settings(view.settings.clone()));
+            widgets::text(ui, m.info.about);
+            let size = super::size_text(m.info.size_mb as u64 * 1_000_000);
+            ui.label(widgets::raw(
+                crate::i18n::trf("Size: {}", &[&size]),
+                13.0,
+                p.ink2,
+            ));
+            ui.add_space(2.0);
+            if !m.installed {
+                super::download_controls(ui, m, out);
+                return;
             }
-        } else if active && m.info.kind == ModelKind::Search && m.indexed.0 < m.indexed.1 {
-            let (done, total) = m.indexed;
-            let percent = super::percent(done as u64, total as u64).to_string();
-            ui.label(widgets::raw(crate::i18n::trf("Going through your documents: {} %", &[&percent]), 14.0, p.ink));
-            widgets::progress(ui, done as f32 / total.max(1) as f32);
-        }
-    });
+            ui.horizontal(|ui| {
+                if widgets::switch(ui, on, "Use this model") {
+                    let mut s = view.settings.clone();
+                    match m.info.kind {
+                        ModelKind::Search if on => s.search_models.retain(|x| x != id),
+                        ModelKind::Search => s.search_models.push(id.into()),
+                        ModelKind::Answer => s.answer_model = (!on).then(|| id.into()),
+                        ModelKind::Rerank => s.rerank = !on,
+                    }
+                    out.push(Cmd::Settings(s));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::button(ui, "Remove", Kind::Danger).clicked() {
+                        st.confirm = Some(Confirm::Model(id.into(), m.info.name));
+                    }
+                });
+            });
+            if let Some(e) = &m.error {
+                ui.label(widgets::rt("This model could not be started.", 14.0, p.bad))
+                    .on_hover_text(e);
+                if widgets::button(ui, "Try again", Kind::Secondary).clicked() {
+                    // saving the settings again makes the engine try once more
+                    out.push(Cmd::Settings(view.settings.clone()));
+                }
+            } else if active && m.info.kind == ModelKind::Search && m.indexed.0 < m.indexed.1 {
+                let (done, total) = m.indexed;
+                let percent = super::percent(done as u64, total as u64).to_string();
+                ui.label(widgets::raw(
+                    crate::i18n::trf("Going through your documents: {} %", &[&percent]),
+                    14.0,
+                    p.ink,
+                ));
+                widgets::progress(ui, done as f32 / total.max(1) as f32);
+            }
+        },
+    );
 }

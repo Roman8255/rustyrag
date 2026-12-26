@@ -20,8 +20,16 @@ impl Lang {
 }
 
 pub const LANGS: [Lang; 2] = [
-    Lang { code: "sk", name: "Slovenčina", text: include_str!("../../../lang/sk.txt") },
-    Lang { code: "en", name: "English", text: "" },
+    Lang {
+        code: "sk",
+        name: "Slovenčina",
+        text: include_str!("../../../lang/sk.txt"),
+    },
+    Lang {
+        code: "en",
+        name: "English",
+        text: "",
+    },
 ];
 
 #[cfg(not(test))]
@@ -41,7 +49,12 @@ pub fn parse(text: &'static str) -> Vec<(&'static str, &'static str)> {
 }
 
 fn tables() -> &'static Vec<HashMap<&'static str, &'static str>> {
-    TABLES.get_or_init(|| LANGS.iter().map(|l| parse(l.text).into_iter().collect()).collect())
+    TABLES.get_or_init(|| {
+        LANGS
+            .iter()
+            .map(|l| parse(l.text).into_iter().collect())
+            .collect()
+    })
 }
 
 pub fn set(index: usize) {

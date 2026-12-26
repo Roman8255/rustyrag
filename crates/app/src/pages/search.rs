@@ -1,5 +1,5 @@
 //! The start page: one box, the found passages, and an answer written from them.
-use super::{UiState, Request};
+use super::{Request, UiState};
 use crate::icons::{self, Icon};
 use crate::theme::{pal, Pal};
 use crate::widgets::{self, Kind};
@@ -19,9 +19,19 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     filters(ui, view, st, out);
 
     let search = &view.search;
-    let unread = view.documents.iter().filter(|d| matches!(d.status, DocStatus::Waiting | DocStatus::Reading)).count();
+    let unread = view
+        .documents
+        .iter()
+        .filter(|d| matches!(d.status, DocStatus::Waiting | DocStatus::Reading))
+        .count();
     if unread > 0 {
-        super::warning(ui, crate::i18n::trf("Still reading your documents ({} left). Results may be incomplete for a moment.", &[&unread.to_string()]));
+        super::warning(
+            ui,
+            crate::i18n::trf(
+                "Still reading your documents ({} left). Results may be incomplete for a moment.",
+                &[&unread.to_string()],
+            ),
+        );
     }
     if search.searching {
         ui.horizontal(|ui| {
@@ -37,7 +47,14 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         } else {
             answer(ui, view, st, out);
             ui.add_space(6.0);
-            ui.label(widgets::raw(crate::i18n::trf("Found passages: {}", &[&search.hits.len().to_string()]), 16.5, p.ink).strong());
+            ui.label(
+                widgets::raw(
+                    crate::i18n::trf("Found passages: {}", &[&search.hits.len().to_string()]),
+                    16.5,
+                    p.ink,
+                )
+                .strong(),
+            );
             for (i, hit) in search.hits.iter().enumerate() {
                 ui.push_id(hit.chunk_id, |ui| card(ui, view, st, i, hit));
             }
@@ -50,46 +67,90 @@ fn welcome(ui: &mut egui::Ui, st: &mut UiState) {
     let p = pal(ui);
     ui.vertical_centered(|ui| {
         ui.label(widgets::rt("Welcome! Let's add your documents.", 26.0, p.ink).strong());
-        ui.label(widgets::rt("Then you can search them and ask questions about them.", 15.0, p.ink2));
+        ui.label(widgets::rt(
+            "Then you can search them and ask questions about them.",
+            15.0,
+            p.ink2,
+        ));
     });
     ui.add_space(6.0);
     super::drop_zone(ui, st, "Drag your files or a folder here");
     ui.add_space(6.0);
     let steps = [
-        ("Add your documents", "Drop them into this window or choose them with a button."),
-        ("Wait a moment", "The computer reads them. You see the progress on the Documents page."),
-        ("Find what you need", "Type a word or a whole question and press Enter."),
+        (
+            "Add your documents",
+            "Drop them into this window or choose them with a button.",
+        ),
+        (
+            "Wait a moment",
+            "The computer reads them. You see the progress on the Documents page.",
+        ),
+        (
+            "Find what you need",
+            "Type a word or a whole question and press Enter.",
+        ),
     ];
     ui.columns(3, |cols| {
         for (i, (ui, (head, body))) in cols.iter_mut().zip(steps).enumerate() {
             widgets::card(ui, |ui| {
                 // columns justify their text by default, which leaves holes between words
                 ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                // equally tall, also in a narrow window where the text takes three lines
-                ui.set_min_height(if ui.available_width() < 250.0 { 142.0 } else { 108.0 });
-                let (r, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
-                ui.painter().circle_filled(r.center(), 15.0, p.blue);
-                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::proportional(15.0), egui::Color32::WHITE);
-                widgets::heading(ui, head);
-                widgets::muted(ui, body);
+                    // equally tall, also in a narrow window where the text takes three lines
+                    ui.set_min_height(if ui.available_width() < 250.0 {
+                        142.0
+                    } else {
+                        108.0
+                    });
+                    let (r, _) =
+                        ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 15.0, p.blue);
+                    ui.painter().text(
+                        r.center(),
+                        egui::Align2::CENTER_CENTER,
+                        (i + 1).to_string(),
+                        egui::FontId::proportional(15.0),
+                        egui::Color32::WHITE,
+                    );
+                    widgets::heading(ui, head);
+                    widgets::muted(ui, body);
                 });
             });
         }
     });
-    ui.vertical_centered(|ui| widgets::muted(ui, "Everything stays on this computer. Nothing is sent anywhere."));
+    ui.vertical_centered(|ui| {
+        widgets::muted(
+            ui,
+            "Everything stays on this computer. Nothing is sent anywhere.",
+        )
+    });
 }
+
+/// Seconds without a key press before the text typed so far is looked for.
+const PAUSE: f64 = 0.4;
 
 fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let id = egui::Id::unique("search-box");
     let focused = ui.memory(|m| m.has_focus(id));
-    let stroke = egui::Stroke::new(if focused { 2.0 } else { 1.0 }, if focused { p.blue } else { p.border });
-    let frame = egui::Frame::new().fill(p.surface).stroke(stroke).corner_radius(egui::CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(14, 9));
+    let stroke = egui::Stroke::new(
+        if focused { 2.0 } else { 1.0 },
+        if focused { p.blue } else { p.border },
+    );
+    let frame = egui::Frame::new()
+        .fill(p.surface)
+        .stroke(stroke)
+        .corner_radius(egui::CornerRadius::same(16))
+        .inner_margin(egui::Margin::symmetric(14, 9));
     let mut go = false;
     frame.show(ui, |ui| {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(26.0, 38.0), egui::Sense::hover());
-            icons::draw(ui.painter(), Icon::Search, egui::Rect::from_center_size(r.center(), egui::vec2(22.0, 22.0)), p.ink2);
+            icons::draw(
+                ui.painter(),
+                Icon::Search,
+                egui::Rect::from_center_size(r.center(), egui::vec2(22.0, 22.0)),
+                p.ink2,
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 go |= widgets::button(ui, "Search", Kind::Primary).clicked();
                 if !st.query.is_empty() && widgets::close_button(ui, "Clear").clicked() {
@@ -99,7 +160,9 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                 }
                 let edit = egui::TextEdit::singleline(&mut st.query)
                     .id(id)
-                    .hint_text(crate::i18n::tr("For example: invoice for paper, or When is the rent due?"))
+                    .hint_text(crate::i18n::tr(
+                        "For example: invoice for paper, or When is the rent due?",
+                    ))
                     .font(egui::FontId::proportional(19.0))
                     .frame(egui::Frame::NONE)
                     .align(egui::Align2::LEFT_CENTER)
@@ -114,9 +177,27 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                     go = true;
                     r.request_focus();
                 }
+                if r.changed() {
+                    st.typed_at = Some(ui.input(|i| i.time));
+                }
             });
         });
     });
+    // look while typing, but only once the typing pauses
+    if let Some(at) = st.typed_at {
+        let waited = ui.input(|i| i.time) - at;
+        if go || waited >= PAUSE {
+            st.typed_at = None;
+            let text = st.query.trim();
+            if !go && (text.chars().count() >= 3 || text.is_empty()) && text != view.search.query {
+                st.expanded.clear();
+                out.push(super::typing_cmd(view, st, st.query.clone()));
+            }
+        } else {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(PAUSE - waited));
+        }
+    }
     if go && !st.query.trim().is_empty() {
         st.expanded.clear();
         st.scroll_to = None;
@@ -132,12 +213,20 @@ fn filters(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
     }
     let p = pal(ui);
     let mut changed = false;
-    let on_count = models.iter().filter(|m| !st.off.contains(m.info.id)).count() + usize::from(!st.words_off);
+    let on_count = models
+        .iter()
+        .filter(|m| !st.off.contains(m.info.id))
+        .count()
+        + usize::from(!st.words_off);
     widgets::row(ui, |ui| {
         ui.label(widgets::rt("Search by:", 14.0, p.ink2));
         let on = !st.words_off;
         let tip = crate::i18n::tr("Finds the words you typed, also without accents.");
-        if widgets::chip(ui, &crate::i18n::tr("exact words"), on).on_hover_text(tip).clicked() && !(on && on_count == 1) {
+        if widgets::chip(ui, &crate::i18n::tr("exact words"), on)
+            .on_hover_text(tip)
+            .clicked()
+            && !(on && on_count == 1)
+        {
             st.words_off = on;
             changed = true;
         }
@@ -146,7 +235,8 @@ fn filters(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
             let label = crate::i18n::trf("meaning: {}", &[m.info.name]);
             let tip = crate::i18n::tr("Finds passages that say the same thing in other words.");
             // the last one stays on: a search needs something to go by
-            if widgets::chip(ui, &label, on).on_hover_text(tip).clicked() && !(on && on_count == 1) {
+            if widgets::chip(ui, &label, on).on_hover_text(tip).clicked() && !(on && on_count == 1)
+            {
                 if on {
                     st.off.insert(m.info.id.into());
                 } else {
@@ -168,9 +258,20 @@ fn partial(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
     if partial.is_empty() {
         return;
     }
-    let behind: Vec<String> = view.models.iter().filter(|m| partial.iter().any(|p| p == m.info.id) && m.indexed.0 < m.indexed.1).map(|m| m.info.name.to_string()).collect();
+    let behind: Vec<String> = view
+        .models
+        .iter()
+        .filter(|m| partial.iter().any(|p| p == m.info.id) && m.indexed.0 < m.indexed.1)
+        .map(|m| m.info.name.to_string())
+        .collect();
     if !behind.is_empty() {
-        super::warning(ui, crate::i18n::trf("{} has not gone through all documents yet, so some results may be missing.", &[&behind.join(", ")]));
+        super::warning(
+            ui,
+            crate::i18n::trf(
+                "{} has not gone through all documents yet, so some results may be missing.",
+                &[&behind.join(", ")],
+            ),
+        );
         return;
     }
     widgets::row(ui, |ui| {
@@ -188,6 +289,20 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     if super::in_use(view).is_empty() {
         super::model_offer(ui, view, ModelKind::Search, "Search by words already works", "To also find passages that say the same thing in other words, add search by meaning. It runs on this computer.", out);
     }
+    if !view.recent.is_empty() {
+        widgets::row(ui, |ui| {
+            ui.label(widgets::rt("Recent searches:", 14.0, p.ink2));
+            for q in &view.recent {
+                if widgets::button_raw(ui, &short(q, 40), Kind::Secondary).clicked() {
+                    st.query = q.clone();
+                    out.push(super::search_cmd(view, st, q.clone()));
+                }
+            }
+            if widgets::button(ui, "Forget", Kind::Secondary).clicked() {
+                out.push(Cmd::ForgetHistory);
+            }
+        });
+    }
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Tips");
         for tip in [
@@ -204,7 +319,11 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     });
     widgets::row(ui, |ui| {
         let n = view.documents.len().to_string();
-        ui.label(widgets::raw(crate::i18n::trf("Documents in your library: {}", &[&n]), 14.0, p.ink2));
+        ui.label(widgets::raw(
+            crate::i18n::trf("Documents in your library: {}", &[&n]),
+            14.0,
+            p.ink2,
+        ));
         if widgets::button(ui, "Add more", Kind::Secondary).clicked() {
             st.page = super::Page::Documents;
         }
@@ -216,8 +335,18 @@ fn nothing_found(ui: &mut egui::Ui, query: &str) {
     widgets::card(ui, |ui| {
         ui.vertical_centered(|ui| {
             widgets::disc(ui, Icon::Search, 56.0, p.ink2, p.subtle);
-            ui.label(widgets::raw(crate::i18n::trf("Nothing found for “{}”", &[query]), 18.0, p.ink).strong());
-            widgets::muted(ui, "Try fewer or different words, or check that the document is in your library.");
+            ui.label(
+                widgets::raw(
+                    crate::i18n::trf("Nothing found for “{}”", &[query]),
+                    18.0,
+                    p.ink,
+                )
+                .strong(),
+            );
+            widgets::muted(
+                ui,
+                "Try fewer or different words, or check that the document is in your library.",
+            );
         });
     });
 }
@@ -227,7 +356,9 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
     let Some(a) = &view.search.answer else {
         if super::answer_model(view).is_some() {
             widgets::row(ui, |ui| {
-                if widgets::icon_button(ui, Icon::Sparkle, "Write an answer", Kind::Primary).clicked() {
+                if widgets::icon_button(ui, Icon::Sparkle, "Write an answer", Kind::Primary)
+                    .clicked()
+                {
                     out.push(Cmd::Ask);
                 }
                 widgets::muted(ui, "Written on this computer from the passages below.");
@@ -247,7 +378,11 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
             }
         });
         if !a.text.is_empty() {
-            ui.add(egui::Label::new(widgets::raw(a.text.clone(), 16.0, p.ink).line_height(Some(24.0))).wrap().selectable(true));
+            ui.add(
+                egui::Label::new(widgets::raw(a.text.clone(), 16.0, p.ink).line_height(Some(24.0)))
+                    .wrap()
+                    .selectable(true),
+            );
         } else if !a.done {
             widgets::muted(ui, "Reading the passages… This can take a little while.");
         } else if a.error.is_none() {
@@ -262,12 +397,24 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
                 ui.horizontal_wrapped(|ui| {
                     ui.label(widgets::rt("Sources:", 14.0, p.ink2));
                     // only the numbers the answer mentions; all of them when it mentions none
-                    let cited: Vec<usize> = (0..view.search.hits.len()).filter(|i| a.text.contains(&format!("[{}]", i + 1))).collect();
-                    let shown = if cited.is_empty() { (0..view.search.hits.len()).collect() } else { cited };
+                    let cited: Vec<usize> = (0..view.search.hits.len())
+                        .filter(|i| a.text.contains(&format!("[{}]", i + 1)))
+                        .collect();
+                    let shown = if cited.is_empty() {
+                        (0..view.search.hits.len()).collect()
+                    } else {
+                        cited
+                    };
                     for i in shown {
                         let h = &view.search.hits[i];
-                        let name = widgets::raw(format!("[{}] {}", i + 1, short(&h.doc_name, 34)), 14.0, p.blue);
-                        let r = ui.add(egui::Label::new(name).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let name = widgets::raw(
+                            format!("[{}] {}", i + 1, short(&h.doc_name, 34)),
+                            14.0,
+                            p.blue,
+                        );
+                        let r = ui
+                            .add(egui::Label::new(name).sense(egui::Sense::click()))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
                         if r.clicked() {
                             st.scroll_to = Some(i);
                         }
@@ -275,7 +422,9 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
                 });
             }
             ui.horizontal(|ui| {
-                if !a.text.is_empty() && widgets::button(ui, "Copy answer", Kind::Secondary).clicked() {
+                if !a.text.is_empty()
+                    && widgets::button(ui, "Copy answer", Kind::Secondary).clicked()
+                {
                     ui.ctx().copy_text(a.text.clone());
                 }
                 if widgets::button(ui, "Write it again", Kind::Secondary).clicked() {
@@ -292,7 +441,10 @@ fn short(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.into()
     } else {
-        format!("{}…", s.chars().take(max - 1).collect::<String>().trim_end())
+        format!(
+            "{}…",
+            s.chars().take(max - 1).collect::<String>().trim_end()
+        )
     }
 }
 
@@ -303,7 +455,13 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
         widgets::row(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
             ui.painter().circle_filled(r.center(), 14.0, p.blue_soft);
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::proportional(14.0), p.blue);
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                egui::FontId::proportional(14.0),
+                p.blue,
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if widgets::button(ui, "Open file", Kind::Secondary).clicked() {
                     match view.documents.iter().find(|d| d.id == hit.doc_id) {
@@ -312,7 +470,10 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
                     }
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(widgets::raw(&hit.doc_name, 16.0, p.ink).strong()).truncate());
+                    ui.add(
+                        egui::Label::new(widgets::raw(&hit.doc_name, 16.0, p.ink).strong())
+                            .truncate(),
+                    );
                 });
             });
         });
@@ -328,7 +489,15 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
         let by: Vec<String> = hit
             .found_by
             .iter()
-            .map(|m| if m == WORDS { crate::i18n::tr("exact words") } else if several { super::model_name(view, m) } else { crate::i18n::tr("meaning") })
+            .map(|m| {
+                if m == WORDS {
+                    crate::i18n::tr("exact words")
+                } else if several {
+                    super::model_name(view, m)
+                } else {
+                    crate::i18n::tr("meaning")
+                }
+            })
             .collect();
         if !by.is_empty() {
             meta.push(crate::i18n::trf("Found by: {}", &[&by.join(", ")]));
@@ -336,13 +505,29 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
         ui.label(widgets::raw(meta.join("  ·  "), 13.0, p.ink2));
 
         let whole = st.expanded.contains(&hit.chunk_id);
-        let (text, long) = if whole { (hit.text.clone(), true) } else { excerpt(&hit.text, &view.search.query, 320) };
+        let (text, long) = if whole {
+            (hit.text.clone(), true)
+        } else {
+            excerpt(&hit.text, &view.search.query, 320)
+        };
         let marks = matches(&text, &view.search.query);
-        ui.add(egui::Label::new(highlighted(&text, &marks, p)).wrap().selectable(true));
+        ui.add(
+            egui::Label::new(highlighted(&text, &marks, p))
+                .wrap()
+                .selectable(true),
+        );
         if long {
-            let label = if whole { "Show less" } else { "Show the whole passage" };
-            let r = ui.add(egui::Label::new(widgets::rt(label, 14.0, p.blue)).sense(egui::Sense::click()));
-            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !st.expanded.remove(&hit.chunk_id) {
+            let label = if whole {
+                "Show less"
+            } else {
+                "Show the whole passage"
+            };
+            let r = ui.add(
+                egui::Label::new(widgets::rt(label, 14.0, p.blue)).sense(egui::Sense::click()),
+            );
+            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                && !st.expanded.remove(&hit.chunk_id)
+            {
                 st.expanded.insert(hit.chunk_id);
             }
         }
@@ -355,7 +540,13 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
 }
 
 fn highlighted(text: &str, marks: &[Range<usize>], p: &Pal) -> LayoutJob {
-    let format = |color, background| TextFormat { font_id: egui::FontId::proportional(15.0), color, background, line_height: Some(23.0), ..Default::default() };
+    let format = |color, background| TextFormat {
+        font_id: egui::FontId::proportional(15.0),
+        color,
+        background,
+        line_height: Some(23.0),
+        ..Default::default()
+    };
     let plain = format(p.ink, egui::Color32::TRANSPARENT);
     let mark = format(p.ink, p.warn.gamma_multiply(0.32));
     let mut job = LayoutJob::default();
@@ -397,14 +588,23 @@ fn combining(c: char) -> bool {
 }
 
 /// Little words that would light up half of every passage.
-const SKIP: &[&str] = &["aj", "ak", "ako", "alebo", "an", "and", "are", "by", "do", "for", "je", "is", "kde", "kedy", "ked", "na", "of", "od", "po", "pre", "pri", "sa", "si", "su", "the", "to", "vo", "za", "zo", "what", "when", "where"];
+const SKIP: &[&str] = &[
+    "aj", "ak", "ako", "alebo", "an", "and", "are", "by", "do", "for", "je", "is", "kde", "kedy",
+    "ked", "na", "of", "od", "po", "pre", "pri", "sa", "si", "su", "the", "to", "vo", "za", "zo",
+    "what", "when", "where",
+];
 
 /// The searched words, without a likely Slovak ending: the word search of the library
 /// finds “faktúry” for “faktúra”, so both are marked.
 fn terms(query: &str) -> Vec<Vec<char>> {
     query
         .split(|c: char| !c.is_alphanumeric() && !combining(c))
-        .map(|w| w.chars().filter(|c| !combining(*c)).map(fold).collect::<Vec<_>>())
+        .map(|w| {
+            w.chars()
+                .filter(|c| !combining(*c))
+                .map(fold)
+                .collect::<Vec<_>>()
+        })
         .filter(|w| w.len() > 1 && !SKIP.contains(&w.iter().collect::<String>().as_str()))
         .map(|mut w| {
             if !w.iter().any(|c| c.is_numeric()) {
@@ -425,13 +625,24 @@ fn terms(query: &str) -> Vec<Vec<char>> {
 pub(super) fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
     let terms = terms(query);
     // folded characters with the place each has in the original
-    let chars: Vec<(char, usize, usize)> = text.char_indices().filter(|(_, c)| !combining(*c)).map(|(i, c)| (fold(c), i, i + c.len_utf8())).collect();
+    let chars: Vec<(char, usize, usize)> = text
+        .char_indices()
+        .filter(|(_, c)| !combining(*c))
+        .map(|(i, c)| (fold(c), i, i + c.len_utf8()))
+        .collect();
     let mut out: Vec<Range<usize>> = Vec::new();
     for start in 0..chars.len() {
         if start > 0 && chars[start - 1].0.is_alphanumeric() {
             continue;
         }
-        let longest = terms.iter().filter(|t| chars.len() - start >= t.len() && t.iter().zip(&chars[start..]).all(|(a, b)| *a == b.0)).map(|t| t.len()).max();
+        let longest = terms
+            .iter()
+            .filter(|t| {
+                chars.len() - start >= t.len()
+                    && t.iter().zip(&chars[start..]).all(|(a, b)| *a == b.0)
+            })
+            .map(|t| t.len())
+            .max();
         if let Some(n) = longest {
             // mark the whole word, not only the part that matched
             let mut last = start + n - 1;
@@ -459,7 +670,9 @@ fn excerpt(text: &str, query: &str, max: usize) -> (String, bool) {
     if count <= max {
         return (text.into(), false);
     }
-    let first = matches(text, query).first().map_or(0, |m| text[..m.start].chars().count());
+    let first = matches(text, query)
+        .first()
+        .map_or(0, |m| text[..m.start].chars().count());
     let mut from = first.saturating_sub(max / 4).min(count - max);
     let chars: Vec<char> = text.chars().collect();
     // start and end between words
@@ -490,20 +703,36 @@ mod tests {
 
     #[test]
     fn marks_words_without_minding_accents_or_case() {
-        assert_eq!(found("Faktúra č. 14, FAKTÚRY nie", "faktura"), ["Faktúra", "FAKTÚRY"]);
-        assert_eq!(found("Mesačné nájomné", "najom mesacne"), ["Mesačné", "nájomné"]);
+        assert_eq!(
+            found("Faktúra č. 14, FAKTÚRY nie", "faktura"),
+            ["Faktúra", "FAKTÚRY"]
+        );
+        assert_eq!(
+            found("Mesačné nájomné", "najom mesacne"),
+            ["Mesačné", "nájomné"]
+        );
         assert_eq!(found("dve faktúry", "faktúra"), ["faktúry"]);
         // only at the start of a word, and single letters are ignored
         assert_eq!(found("prenájom a byt", "nájom a"), Vec::<&str>::new());
         // accents written as separate marks
-        assert_eq!(found("fakt\u{75}\u{301}ra", "faktúra"), ["fakt\u{75}\u{301}ra"]);
+        assert_eq!(
+            found("fakt\u{75}\u{301}ra", "faktúra"),
+            ["fakt\u{75}\u{301}ra"]
+        );
     }
 
     #[test]
     fn a_long_passage_is_cut_around_the_found_word() {
-        let text = format!("{}suma na úhradu {}", "slovo ".repeat(200), "koniec ".repeat(200));
+        let text = format!(
+            "{}suma na úhradu {}",
+            "slovo ".repeat(200),
+            "koniec ".repeat(200)
+        );
         let (cut, long) = excerpt(&text, "uhradu", 200);
         assert!(long && cut.starts_with('…') && cut.ends_with('…'));
-        assert!(cut.contains("úhradu") && cut.chars().count() <= 202, "{cut}");
+        assert!(
+            cut.contains("úhradu") && cut.chars().count() <= 202,
+            "{cut}"
+        );
     }
 }

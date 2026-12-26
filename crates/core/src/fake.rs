@@ -16,7 +16,9 @@ pub struct FakeModels {
 
 impl FakeModels {
     pub fn with_installed(ids: &[&str]) -> Self {
-        FakeModels { installed: Mutex::new(ids.iter().map(|s| s.to_string()).collect()) }
+        FakeModels {
+            installed: Mutex::new(ids.iter().map(|s| s.to_string()).collect()),
+        }
     }
 }
 
@@ -28,9 +30,15 @@ struct FakeEmbedder {
 impl FakeEmbedder {
     fn vector(&self, text: &str) -> Vec<f32> {
         let mut v = vec![0.0f32; 64];
-        let chars: Vec<char> = text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+        let chars: Vec<char> = text
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
         for w in chars.windows(3) {
-            let h = w.iter().fold(self.seed, |h, c| (h ^ *c as u64).wrapping_mul(0x100000001b3));
+            let h = w.iter().fold(self.seed, |h, c| {
+                (h ^ *c as u64).wrapping_mul(0x100000001b3)
+            });
             v[(h % 64) as usize] += 1.0;
         }
         let n = v.iter().map(|x| x * x).sum::<f32>().sqrt();
@@ -60,19 +68,34 @@ struct FakeReranker;
 
 impl Reranker for FakeReranker {
     fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>> {
-        let words: Vec<String> = question.to_lowercase().split_whitespace().map(String::from).collect();
-        Ok(passages.iter().map(|p| {
-            let p = p.to_lowercase();
-            words.iter().filter(|w| p.contains(w.as_str())).count() as f32
-        }).collect())
+        let words: Vec<String> = question
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        Ok(passages
+            .iter()
+            .map(|p| {
+                let p = p.to_lowercase();
+                words.iter().filter(|w| p.contains(w.as_str())).count() as f32
+            })
+            .collect())
     }
 }
 
 struct FakeAnswerer;
 
 impl Answerer for FakeAnswerer {
-    fn answer(&mut self, _question: &str, passages: &[Hit], on_text: &mut dyn FnMut(&str) -> bool) -> anyhow::Result<()> {
-        let first = passages.first().map(|h| h.text.chars().take(120).collect::<String>()).unwrap_or_default();
+    fn answer(
+        &mut self,
+        _question: &str,
+        passages: &[Hit],
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> anyhow::Result<()> {
+        let first = passages
+            .first()
+            .map(|h| h.text.chars().take(120).collect::<String>())
+            .unwrap_or_default();
         for piece in ["Test answer: ", &first, " [1]"] {
             if !on_text(piece) {
                 break;
@@ -84,12 +107,43 @@ impl Answerer for FakeAnswerer {
 
 impl ModelProvider for FakeModels {
     fn catalog(&self) -> Vec<ModelInfo> {
-        let m = |id, name, kind, about, recommended| ModelInfo { id, name, kind, size_mb: 1, about, recommended };
+        let m = |id, name, kind, about, recommended| ModelInfo {
+            id,
+            name,
+            kind,
+            size_mb: 1,
+            about,
+            recommended,
+        };
         vec![
-            m(FAKE_EMBED_A, "Test search A", ModelKind::Search, "Stand-in for tests.", true),
-            m(FAKE_EMBED_B, "Test search B", ModelKind::Search, "Stand-in for tests.", false),
-            m(FAKE_RERANK, "Test sorting", ModelKind::Rerank, "Stand-in for tests.", true),
-            m(FAKE_ANSWER, "Test answers", ModelKind::Answer, "Stand-in for tests.", true),
+            m(
+                FAKE_EMBED_A,
+                "Test search A",
+                ModelKind::Search,
+                "Stand-in for tests.",
+                true,
+            ),
+            m(
+                FAKE_EMBED_B,
+                "Test search B",
+                ModelKind::Search,
+                "Stand-in for tests.",
+                false,
+            ),
+            m(
+                FAKE_RERANK,
+                "Test sorting",
+                ModelKind::Rerank,
+                "Stand-in for tests.",
+                true,
+            ),
+            m(
+                FAKE_ANSWER,
+                "Test answers",
+                ModelKind::Answer,
+                "Stand-in for tests.",
+                true,
+            ),
         ]
     }
     fn installed(&self, id: &str) -> bool {
@@ -110,7 +164,14 @@ impl ModelProvider for FakeModels {
     }
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>> {
         anyhow::ensure!(self.installed(id), "model not installed");
-        Ok(Box::new(FakeEmbedder { id: id.into(), seed: if id == FAKE_EMBED_B { 7 } else { 0xcbf29ce484222325 } }))
+        Ok(Box::new(FakeEmbedder {
+            id: id.into(),
+            seed: if id == FAKE_EMBED_B {
+                7
+            } else {
+                0xcbf29ce484222325
+            },
+        }))
     }
     fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>> {
         anyhow::ensure!(self.installed(id), "model not installed");

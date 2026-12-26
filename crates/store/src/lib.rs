@@ -51,6 +51,9 @@ CREATE VIRTUAL TABLE words USING fts5(
 PRAGMA user_version = 1;
 ";
 
+/// How many search vectors are kept.
+const KEPT_QUERIES: i64 = 500;
+
 pub struct Store {
     db: Connection,
 }
@@ -58,7 +61,8 @@ pub struct Store {
 impl Store {
     /// Creates the file and tables when missing.
     pub fn open(path: &Path) -> Result<Store> {
-        let mut db = Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        let mut db =
+            Connection::open(path).with_context(|| format!("cannot open {}", path.display()))?;
         db.busy_timeout(BUSY)?;
         // switching to WAL can report "busy" at once, without waiting
         let mut tries = 0;
@@ -72,24 +76,46 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        anyhow::ensure!(version <= SCHEMA_VERSION, "the library was made by a newer RustyRag");
+        anyhow::ensure!(
+            version <= SCHEMA_VERSION,
+            "the library was made by a newer RustyRag"
+        );
         if version == 0 {
             tx.execute_batch(SCHEMA)?;
         }
+        // added without a new schema version: a library made before simply gets them
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS queries (model TEXT NOT NULL, query TEXT NOT NULL, vec BLOB NOT NULL, used INTEGER NOT NULL, UNIQUE (model, query));
+             CREATE TABLE IF NOT EXISTS history (query TEXT PRIMARY KEY, used INTEGER NOT NULL);",
+        )?;
         tx.commit()?;
         Ok(Store { db })
     }
 
     fn write(&mut self) -> Result<Transaction<'_>> {
-        Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
+        Ok(self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
     /// `hash` identifies the content: a second file with the same one returns the first document and `false`.
-    pub fn add_document(&mut self, name: &str, path: &Path, size: u64, hash: &str) -> Result<(i64, bool)> {
+    pub fn add_document(
+        &mut self,
+        name: &str,
+        path: &Path,
+        size: u64,
+        hash: &str,
+    ) -> Result<(i64, bool)> {
         let path = path.to_str().context("the file path is not valid text")?;
-        let added = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let added = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
         let tx = self.write()?;
-        let known = tx.query_row("SELECT id FROM documents WHERE hash = ?1", [hash], |r| r.get(0)).optional()?;
+        let known = tx
+            .query_row("SELECT id FROM documents WHERE hash = ?1", [hash], |r| {
+                r.get(0)
+            })
+            .optional()?;
         if let Some(id) = known {
             return Ok((id, false));
         }
@@ -105,12 +131,19 @@ impl Store {
     /// Replaces the passages (and drops their old vectors). Does nothing for a removed document.
     pub fn set_chunks(&mut self, doc: i64, chunks: &[Chunk]) -> Result<()> {
         let tx = self.write()?;
-        let name: Option<String> = tx.query_row("SELECT name FROM documents WHERE id = ?1", [doc], |r| r.get(0)).optional()?;
+        let name: Option<String> = tx
+            .query_row("SELECT name FROM documents WHERE id = ?1", [doc], |r| {
+                r.get(0)
+            })
+            .optional()?;
         let Some(name) = name else { return Ok(()) };
         delete_chunks(&tx, doc)?;
         {
-            let mut chunk = tx.prepare("INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)")?;
-            let mut word = tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
+            let mut chunk = tx.prepare(
+                "INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
+            let mut word =
+                tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
             for (ord, c) in chunks.iter().enumerate() {
                 let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text])?;
                 word.execute(params![id, name, c.text])?;
@@ -137,7 +170,10 @@ impl Store {
             DocStatus::Indexing { .. } | DocStatus::Ready => return Ok(()),
         };
         let tx = self.write()?;
-        tx.execute("UPDATE documents SET status = ?2, detail = ?3 WHERE id = ?1", params![doc, status, detail])?;
+        tx.execute(
+            "UPDATE documents SET status = ?2, detail = ?3 WHERE id = ?1",
+            params![doc, status, detail],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -176,14 +212,19 @@ impl Store {
                 "unsupported" => DocStatus::Failed(Problem::Unsupported),
                 "no_text" => DocStatus::Failed(Problem::NoText),
                 "missing" => DocStatus::Failed(Problem::Missing),
-                "unreadable" => DocStatus::Failed(Problem::Unreadable(r.get::<_, Option<String>>(7)?.unwrap_or_default())),
+                "unreadable" => DocStatus::Failed(Problem::Unreadable(
+                    r.get::<_, Option<String>>(7)?.unwrap_or_default(),
+                )),
                 _ => {
                     let have = done.get(&id).copied().unwrap_or(0);
                     let n = models.len() as u64;
                     if have >= n * u64::from(chunks) {
                         DocStatus::Ready
                     } else {
-                        DocStatus::Indexing { done: (have / n) as u32, total: chunks }
+                        DocStatus::Indexing {
+                            done: (have / n) as u32,
+                            total: chunks,
+                        }
                     }
                 }
             };
@@ -215,15 +256,23 @@ impl Store {
              WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id)
              ORDER BY c.id LIMIT ?2",
         )?;
-        let rows = q.query_map(params![model, i64::try_from(limit).unwrap_or(i64::MAX)], |r| {
-            Ok((r.get(0)?, titled(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?)))
-        })?;
+        let rows = q.query_map(
+            params![model, i64::try_from(limit).unwrap_or(i64::MAX)],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    titled(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?),
+                ))
+            },
+        )?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The opening passage of a document, for [`titled`].
     pub fn opening(&self, doc: i64) -> Result<String> {
-        let mut q = self.db.prepare_cached("SELECT text FROM chunks WHERE doc = ?1 ORDER BY ord LIMIT 1")?;
+        let mut q = self
+            .db
+            .prepare_cached("SELECT text FROM chunks WHERE doc = ?1 ORDER BY ord LIMIT 1")?;
         Ok(q.query_row(params![doc], |r| r.get(0))?)
     }
 
@@ -247,6 +296,69 @@ impl Store {
     pub fn remove_vectors(&mut self, model: &str) -> Result<()> {
         let tx = self.write()?;
         tx.execute("DELETE FROM vectors WHERE model = ?1", [model])?;
+        tx.execute("DELETE FROM queries WHERE model = ?1", [model])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The vector of a search made before, so the model need not work it out again.
+    pub fn query_vector(&self, model: &str, query: &str) -> Result<Option<Vec<f32>>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT vec FROM queries WHERE model = ?1 AND query = ?2")?;
+        let blob: Option<Vec<u8>> = q
+            .query_row(params![model, query], |r| r.get(0))
+            .optional()?;
+        Ok(blob.map(|b| {
+            b.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
+                .collect()
+        }))
+    }
+
+    /// Keeps the vectors of the latest searches only.
+    pub fn keep_query_vector(&mut self, model: &str, query: &str, vector: &[f32]) -> Result<()> {
+        let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let tx = self.write()?;
+        tx.execute(
+            "INSERT INTO queries (model, query, vec, used) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(used), 0) + 1 FROM queries))
+             ON CONFLICT (model, query) DO UPDATE SET used = excluded.used, vec = excluded.vec",
+            params![model, query, blob],
+        )?;
+        tx.execute(
+            "DELETE FROM queries WHERE used <= (SELECT MAX(used) FROM queries) - ?1",
+            [KEPT_QUERIES],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Notes a search the person made, newest first in [`Store::recent`].
+    pub fn remember(&mut self, query: &str) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "INSERT INTO history (query, used) VALUES (?1, (SELECT COALESCE(MAX(used), 0) + 1 FROM history))
+             ON CONFLICT (query) DO UPDATE SET used = excluded.used",
+            [query],
+        )?;
+        tx.execute("DELETE FROM history WHERE query NOT IN (SELECT query FROM history ORDER BY used DESC LIMIT 20)", [])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn recent(&self) -> Result<Vec<String>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT query FROM history ORDER BY used DESC LIMIT 8")?;
+        let rows = q.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget_history(&mut self) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute_batch("DELETE FROM history; DELETE FROM queries;")?;
         tx.commit()?;
         Ok(())
     }
@@ -263,14 +375,22 @@ impl Store {
 
     /// Ranks passages by each query vector (cosine) and, when `words` is given, by word search
     /// that ignores letter case and diacritics; then merges the lists by reciprocal rank fusion.
-    pub fn search(&self, words: Option<&str>, vectors: &[(String, Vec<f32>)], limit: usize) -> Result<Vec<Hit>> {
+    pub fn search(
+        &self,
+        words: Option<&str>,
+        vectors: &[(String, Vec<f32>)],
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
         search::search(&self.db, words, vectors, limit)
     }
 }
 
 /// The word index has no foreign key, so it is emptied by hand, before the passages go.
 fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
-    tx.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE doc = ?1)", [doc])?;
+    tx.execute(
+        "DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE doc = ?1)",
+        [doc],
+    )?;
     tx.execute("DELETE FROM chunks WHERE doc = ?1", [doc])?;
     Ok(())
 }

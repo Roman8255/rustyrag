@@ -55,11 +55,19 @@ impl Model {
 }
 
 const fn file(path: &'static str, size: u64) -> File {
-    File { path, size, sha256: None }
+    File {
+        path,
+        size,
+        sha256: None,
+    }
 }
 
 const fn checked(path: &'static str, size: u64, sha256: &'static str) -> File {
-    File { path, size, sha256: Some(sha256) }
+    File {
+        path,
+        size,
+        sha256: Some(sha256),
+    }
 }
 
 pub(crate) static MODELS: &[Model] = &[
@@ -165,17 +173,24 @@ pub(crate) static MODELS: &[Model] = &[
 
 /// The models this build can run.
 pub(crate) fn available() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().filter(|m| cfg!(feature = "llm") || m.kind == ModelKind::Search)
+    MODELS
+        .iter()
+        .filter(|m| cfg!(feature = "llm") || m.kind == ModelKind::Search)
 }
 
 pub(crate) fn find(id: &str) -> anyhow::Result<&'static Model> {
-    MODELS.iter().find(|m| m.id == id).with_context(|| format!("unknown model: {id}"))
+    MODELS
+        .iter()
+        .find(|m| m.id == id)
+        .with_context(|| format!("unknown model: {id}"))
 }
 
 /// Cheap: it only looks at file sizes. Checksums are verified while downloading.
 pub(crate) fn installed(model: &Model, dir: &Path) -> bool {
     let folder = dir.join(model.id);
-    model.files.iter().all(|f| fs::metadata(folder.join(f.name())).is_ok_and(|m| m.is_file() && m.len() == f.size))
+    model.files.iter().all(|f| {
+        fs::metadata(folder.join(f.name())).is_ok_and(|m| m.is_file() && m.len() == f.size)
+    })
 }
 
 fn part_folder(model: &Model, dir: &Path) -> PathBuf {
@@ -184,7 +199,9 @@ fn part_folder(model: &Model, dir: &Path) -> PathBuf {
 
 fn remove_folder(path: &Path) -> anyhow::Result<()> {
     match fs::remove_dir_all(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).with_context(|| format!("removing {}", path.display())),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("removing {}", path.display()))
+        }
         _ => Ok(()),
     }
 }
@@ -218,7 +235,12 @@ pub(crate) fn download(
     result
 }
 
-fn fetch_all(model: &Model, base: &str, part: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> anyhow::Result<()> {
+fn fetch_all(
+    model: &Model,
+    base: &str,
+    part: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> anyhow::Result<()> {
     // no overall or body timeout: a big model on a slow line takes hours
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(30)))
@@ -230,14 +252,22 @@ fn fetch_all(model: &Model, base: &str, part: &Path, progress: &mut dyn FnMut(u6
     let mut buffer = vec![0u8; 64 * 1024];
     anyhow::ensure!(progress(done, total), "cancelled");
     for f in model.files {
-        let url = format!("{base}/{}/resolve/{}/{}", model.repo, model.revision, f.path);
-        let mut response = agent.get(&url).call().with_context(|| format!("could not get {}", f.name()))?;
+        let url = format!(
+            "{base}/{}/resolve/{}/{}",
+            model.repo, model.revision, f.path
+        );
+        let mut response = agent
+            .get(&url)
+            .call()
+            .with_context(|| format!("could not get {}", f.name()))?;
         let mut body = response.body_mut().as_reader();
         let mut out = fs::File::create(part.join(f.name()))?;
         let mut hash = Sha256::new();
         let mut size = 0u64;
         loop {
-            let n = body.read(&mut buffer).with_context(|| format!("the download of {} broke off", f.name()))?;
+            let n = body
+                .read(&mut buffer)
+                .with_context(|| format!("the download of {} broke off", f.name()))?;
             if n == 0 {
                 break;
             }
@@ -248,10 +278,19 @@ fn fetch_all(model: &Model, base: &str, part: &Path, progress: &mut dyn FnMut(u6
             done += n as u64;
             anyhow::ensure!(progress(done, total), "cancelled");
         }
-        anyhow::ensure!(size == f.size, "{} is incomplete: {size} of {} bytes", f.name(), f.size);
+        anyhow::ensure!(
+            size == f.size,
+            "{} is incomplete: {size} of {} bytes",
+            f.name(),
+            f.size
+        );
         if let Some(expected) = f.sha256 {
             let actual: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            anyhow::ensure!(actual == expected, "{} is damaged (checksum differs)", f.name());
+            anyhow::ensure!(
+                actual == expected,
+                "{} is damaged (checksum differs)",
+                f.name()
+            );
         }
         out.sync_all()?;
     }

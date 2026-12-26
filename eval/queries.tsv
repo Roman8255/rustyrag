@@ -1,51 +1,81 @@
-# question	language	title of the article that answers it
-Kedy sa Slováci ozbrojene postavili proti nemeckej okupácii?	sk	Slovenské národné povstanie
-prvý štátny útvar Slovanov s panovníkmi Rastislavom a Svätoplukom	sk	Veľká Morava
-kto kodifikoval spisovnú slovenčinu na základe stredoslovenského nárečia	sk	Ľudovít Štúr
-slovenský astronóm a generál ktorý zahynul pri havárii lietadla	sk	Milan Rastislav Štefánik
-autor Hájnikovej ženy a Krvavých sonetov	sk	Pavol Országh Hviezdoslav
-romantický básnik búrlivák zo štúrovskej generácie	sk	Janko Kráľ
-spisovateľka ktorá napísala Ťapákovcov	sk	Božena Slančíková-Timrava
-národná kultúrna ustanovizeň založená v Martine	sk	Matica slovenská
-konflikt ktorý začal po atentáte v Sarajeve	sk	Prvá svetová vojna
-pád Bastily a koniec monarchie vo Francúzsku	sk	Francúzska revolúcia
-staroveké impérium ktorému vládli cisári z Itálie	sk	Rímska ríša
-panovníčka ktorá zaviedla povinnú školskú dochádzku	sk	Mária Terézia
-ako rastliny vyrábajú cukor zo svetla a oxidu uhličitého	sk	Fotosyntéza
-ktorá časť bunky vyrába energiu	sk	Mitochondria
-molekula ktorá nesie dedičnú informáciu	sk	DNA
-orgán ktorý pumpuje krv do celého tela	sk	Srdce
-čo filtruje krv a tvorí moč	sk	Oblička
-jediné cicavce ktoré dokážu aktívne lietať	sk	Netopiere
-usporiadanie chemických prvkov podľa protónového čísla	sk	Periodická tabuľka
-plyn ktorý potrebujeme na dýchanie a horenie	sk	Kyslík
-zlúčenina vodíka a kyslíka v troch skupenstvách	sk	Voda
-sila sa rovná hmotnosť krát zrýchlenie	sk	Newtonove pohybové zákony
-Einsteinova teória o čase priestore a rýchlosti svetla	sk	Teória relativity
-vzťah medzi napätím prúdom a odporom	sk	Ohmov zákon
-štvorec nad preponou pravouhlého trojuholníka	sk	Pytagorova veta
-číslo deliteľné len jednotkou a samým sebou	sk	Prvočíslo
-najväčšia rieka pretekajúca Bratislavou	sk	Dunaj
-najvyššie pohorie na Slovensku s Gerlachovským štítom	sk	Vysoké Tatry
-prečo peniaze strácajú hodnotu a ceny rastú	sk	Inflácia
-hodnota všetkých tovarov a služieb vyrobených v krajine za rok	sk	Hrubý domáci produkt
-nepriama daň ktorú platí konečný spotrebiteľ pri nákupe	sk	Daň z pridanej hodnoty
-evidencia majetku záväzkov nákladov a výnosov firmy	sk	Účtovníctvo
-súčiastka počítača ktorá vykonáva inštrukcie programu	sk	Procesor
-celosvetová sieť prepojených počítačov	sk	Internet
-grécky filozof odsúdený na smrť vypitím jedu	sk	Sokrates
-nepočujúci skladateľ Deviatej symfónie	sk	Ludwig van Beethoven
-maliar obrazu Mona Lisa a vynálezca	sk	Leonardo da Vinci
-červená planéta slnečnej sústavy	sk	Mars
-hviezda v strede našej sústavy	sk	Slnko
-prečo sa otepľuje atmosféra kvôli plynom ako oxid uhličitý	sk	Skleníkový efekt
-organ that pumps blood through the body	sk	Srdce
-how plants make sugar from sunlight	sk	Fotosyntéza
-war that started after the assassination in Sarajevo	sk	Prvá svetová vojna
-why money loses value and prices go up	sk	Inflácia
-tax paid by the final consumer on purchases	sk	Daň z pridanej hodnoty
-the largest river flowing through Bratislava	sk	Dunaj
-Greek philosopher sentenced to drink poison	sk	Sokrates
-relationship between voltage current and resistance	sk	Ohmov zákon
-part of the cell that produces energy	sk	Mitochondria
-highest mountain range in Slovakia	sk	Vysoké Tatry
+# question	language	article that answers it	other articles that answer it too (lang:title|lang:title)
+Kedy sa Slováci ozbrojene postavili proti nemeckej okupácii?	sk	Slovenské národné povstanie	
+prvý štátny útvar Slovanov s panovníkmi Rastislavom a Svätoplukom	sk	Veľká Morava	
+kto kodifikoval spisovnú slovenčinu na základe stredoslovenského nárečia	sk	Ľudovít Štúr	
+slovenský astronóm a generál ktorý zahynul pri havárii lietadla	sk	Milan Rastislav Štefánik	
+autor Hájnikovej ženy a Krvavých sonetov	sk	Pavol Országh Hviezdoslav	
+romantický básnik búrlivák zo štúrovskej generácie	sk	Janko Kráľ	
+spisovateľka ktorá napísala Ťapákovcov	sk	Božena Slančíková-Timrava	
+národná kultúrna ustanovizeň založená v Martine	sk	Matica slovenská	
+konflikt ktorý začal po atentáte v Sarajeve	sk	Prvá svetová vojna	en:World War I
+pád Bastily a koniec monarchie vo Francúzsku	sk	Veľká francúzska revolúcia	en:French Revolution
+staroveké impérium ktorému vládli cisári z Itálie	sk	Rímske cisárstvo	sk:Staroveký Rím|en:Roman Empire
+panovníčka ktorá zaviedla povinnú školskú dochádzku	sk	Mária Terézia	
+ako rastliny vyrábajú cukor zo svetla a oxidu uhličitého	sk	Fotosyntéza	en:Photosynthesis
+ktorá časť bunky vyrába energiu	sk	Mitochondria	en:Mitochondrion
+molekula ktorá nesie dedičnú informáciu	sk	Deoxyribonukleová kyselina	en:DNA
+orgán ktorý pumpuje krv do celého tela	sk	Srdce (orgán)	en:Heart
+čo filtruje krv a tvorí moč	sk	Oblička	
+jediné cicavce ktoré dokážu aktívne lietať	sk	Netopiere	sk:Netopier
+usporiadanie chemických prvkov podľa protónového čísla	sk	Periodická tabuľka	
+plyn ktorý potrebujeme na dýchanie a horenie	sk	Kyslík	
+zlúčenina vodíka a kyslíka v troch skupenstvách	sk	Voda	
+sila sa rovná hmotnosť krát zrýchlenie	sk	Newtonove pohybové zákony	en:Newton's laws of motion
+Einsteinova teória o čase priestore a rýchlosti svetla	sk	Teória relativity	en:Theory of relativity
+vzťah medzi napätím prúdom a odporom	sk	Ohmov zákon	en:Ohm's law
+štvorec nad preponou pravouhlého trojuholníka	sk	Pytagorova veta	en:Pythagorean theorem
+číslo deliteľné len jednotkou a samým sebou	sk	Prvočíslo	
+najväčšia rieka pretekajúca Bratislavou	sk	Dunaj	
+najvyššie pohorie na Slovensku s Gerlachovským štítom	sk	Vysoké Tatry (pohorie)	sk:Tatry
+prečo peniaze strácajú hodnotu a ceny rastú	sk	Inflácia (ekonomika)	en:Inflation
+hodnota všetkých tovarov a služieb vyrobených v krajine za rok	sk	Hrubý domáci produkt	
+nepriama daň ktorú platí konečný spotrebiteľ pri nákupe	sk	Daň z pridanej hodnoty	en:Value-added tax
+evidencia majetku záväzkov nákladov a výnosov firmy	sk	Účtovníctvo	en:Accounting
+súčiastka počítača ktorá vykonáva inštrukcie programu	sk	Procesor	en:Central processing unit|sk:Mikroprocesor
+celosvetová sieť prepojených počítačov	sk	Internet	en:Internet
+grécky filozof odsúdený na smrť vypitím jedu	sk	Sokrates	en:Socrates
+nepočujúci skladateľ Deviatej symfónie	sk	Ludwig van Beethoven	
+maliar obrazu Mona Lisa a vynálezca	sk	Leonardo da Vinci	
+červená planéta slnečnej sústavy	sk	Mars	en:Mars
+hviezda v strede našej sústavy	sk	Slnko	
+prečo sa otepľuje atmosféra kvôli plynom ako oxid uhličitý	sk	Skleníkový efekt	
+organ that pumps blood through the body	sk	Srdce (orgán)	en:Heart
+how plants make sugar from sunlight	sk	Fotosyntéza	en:Photosynthesis
+war that started after the assassination in Sarajevo	sk	Prvá svetová vojna	en:World War I
+why money loses value and prices go up	sk	Inflácia (ekonomika)	en:Inflation
+tax paid by the final consumer on purchases	sk	Daň z pridanej hodnoty	en:Value-added tax
+the largest river flowing through Bratislava	sk	Dunaj	
+Greek philosopher sentenced to drink poison	sk	Sokrates	en:Socrates
+relationship between voltage current and resistance	sk	Ohmov zákon	en:Ohm's law
+part of the cell that produces energy	sk	Mitochondria	en:Mitochondrion
+highest mountain range in Slovakia	sk	Vysoké Tatry (pohorie)	sk:Tatry
+zbojník ktorý bohatým bral a chudobným dával	sk	Juraj Jánošík	
+autor básnickej skladby Slávy dcera	sk	Ján Kollár	
+prvý pokus o spisovnú slovenčinu z konca 18. storočia	sk	Anton Bernolák	
+učiteľ národov a jeho Veľká didaktika	sk	Jan Amos Komenský	
+český kráľ a rímsky cisár ktorý založil univerzitu v Prahe	sk	Karol IV. (Svätá rímska ríša)	
+moreplavec ktorý v roku 1492 doplával do Ameriky	sk	Krištof Kolumbus	
+francúzsky cisár porazený pri Waterloo	sk	Napoleon Bonaparte	
+napätie medzi Spojenými štátmi a Sovietskym zväzom po roku 1945	sk	Studená vojna	
+obdobie znovuzrodenia antickej kultúry v Taliansku	sk	Renesancia	
+myšlienkový smer ktorý vyzdvihoval rozum a vzdelanie	sk	Osvietenstvo	
+ako sa druhy menia prírodným výberom	sk	Teória evolúcie (biológia)	en:Evolution
+drobná častica ktorá sa rozmnožuje len v hostiteľskej bunke	sk	Vírus	
+orgán ktorý odbúrava jedy a vytvára žlč	sk	Pečeň	
+kde sa kyslík dostáva do krvi	sk	Pľúca	
+kov ktorý hrdzavie a vyrába sa vo vysokej peci	sk	Železo	
+prvok ktorý tvorí diamant aj grafit	sk	Uhlík	
+sila ktorá priťahuje telesá k Zemi	sk	Gravitácia	
+usporiadaný pohyb nabitých častíc vo vodiči	sk	Elektrický prúd (pohyb častíc)	sk:Elektrický prúd (veličina)
+najväčšia planéta slnečnej sústavy	sk	Jupiter	
+jediná prirodzená družica Zeme	sk	Mesiac	
+najdlhšia slovenská rieka ústiaca do Dunaja	sk	Váh	
+staré banské mesto s tajchami	sk	Banská Štiavnica	
+rozsiahla zrúcanina hradu na východe Slovenska	sk	Spišský hrad	
+hlavné mesto Slovenskej republiky	sk	Bratislava	
+spoločenstvo štátov so spoločným trhom a menou euro	sk	Európska únia	
+množstvo tovaru ktoré chcú výrobcovia predať pri danej cene	sk	Ponuka (ekonómia)	
+zázračné dieťa zo Salzburgu a opera Čarovná flauta	sk	Wolfgang Amadeus Mozart	
+maliar slnečníc ktorý si odrezal ucho	sk	Vincent van Gogh	
+žiak Sokrata a autor dialógu Štát	sk	Platón	
+učiteľ Alexandra Veľkého	sk	Aristoteles	

@@ -31,7 +31,9 @@ fn xlsx(mut book: Xlsx<Cursor<Vec<u8>>>) -> Result<Vec<Page>, Problem> {
     let (mut cells, mut size) = (0, 0);
     for name in book.sheet_names() {
         // Chart sheets have no cells.
-        let Ok(mut reader) = book.worksheet_cells_reader(&name) else { continue };
+        let Ok(mut reader) = book.worksheet_cells_reader(&name) else {
+            continue;
+        };
         let mut rows = Rows::new();
         while let Some(cell) = reader.next_cell().map_err(damaged)? {
             let value = match cell.get_value() {
@@ -88,7 +90,9 @@ where
             if cells > MAX_CELLS || size > MAX_TEXT {
                 return Err(Problem::Unreadable("the spreadsheet is too large".into()));
             }
-            rows.entry(row as u32).or_default().push((column as u32, value));
+            rows.entry(row as u32)
+                .or_default()
+                .push((column as u32, value));
         }
         pages.extend(page(name, rows));
     }
@@ -100,7 +104,11 @@ fn page(name: String, rows: Rows) -> Option<Page> {
     if text.is_empty() {
         return None;
     }
-    Some(Page { number: None, label: Some(name), text })
+    Some(Page {
+        number: None,
+        label: Some(name),
+        text,
+    })
 }
 
 /// The column names are the first row with two or more cells, all of them words.
@@ -115,7 +123,9 @@ fn lines(mut rows: Rows) -> String {
         .find(|(_, r)| r.len() >= 2)
         .filter(|(_, r)| r.iter().all(|(_, v)| !looks_like_number(v)))
         .map(|(&i, _)| i);
-    let names: BTreeMap<u32, String> = header.map(|i| rows[&i].iter().cloned().collect()).unwrap_or_default();
+    let names: BTreeMap<u32, String> = header
+        .map(|i| rows[&i].iter().cloned().collect())
+        .unwrap_or_default();
     let mut out = String::new();
     let mut data_rows = 0;
     for (i, row) in &rows {
@@ -139,13 +149,22 @@ fn lines(mut rows: Rows) -> String {
     }
     // A table with nothing but its column names is still worth finding.
     if let (Some(h), 0) = (header, data_rows) {
-        out.push_str(&rows[&h].iter().map(|c| c.1.as_str()).collect::<Vec<_>>().join("; "));
+        out.push_str(
+            &rows[&h]
+                .iter()
+                .map(|c| c.1.as_str())
+                .collect::<Vec<_>>()
+                .join("; "),
+        );
     }
     out
 }
 
 fn looks_like_number(value: &str) -> bool {
-    value.chars().any(|c| c.is_ascii_digit()) && value.chars().all(|c| c.is_ascii_digit() || " .,-+/:€%\u{a0}".contains(c))
+    value.chars().any(|c| c.is_ascii_digit())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_digit() || " .,-+/:€%\u{a0}".contains(c))
 }
 
 fn one_line(value: &str) -> String {
@@ -160,7 +179,10 @@ fn yes_no(v: bool) -> String {
 fn number(v: f64) -> String {
     let rounded = format!("{v:.8}");
     if rounded.contains('.') {
-        rounded.trim_end_matches('0').trim_end_matches('.').to_string()
+        rounded
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
     } else {
         rounded
     }
@@ -173,7 +195,11 @@ fn date(v: &ExcelDateTime) -> String {
     }
     let value = v.as_f64();
     let (y, mo, d, h, mi, s, _) = v.to_ymd_hms_milli();
-    let time = if s == 0 { format!("{h}:{mi:02}") } else { format!("{h}:{mi:02}:{s:02}") };
+    let time = if s == 0 {
+        format!("{h}:{mi:02}")
+    } else {
+        format!("{h}:{mi:02}:{s:02}")
+    };
     if (0.0..1.0).contains(&value) {
         time
     } else if (h, mi, s) == (0, 0, 0) {
@@ -186,18 +212,27 @@ fn date(v: &ExcelDateTime) -> String {
 pub fn csv(text: &str) -> Vec<Page> {
     let (text, delimiter) = match text.split_once('\n') {
         // Excel's way of naming the delimiter in the first line.
-        Some((first, rest)) if first.starts_with("sep=") => (rest, first[4..].chars().next().unwrap_or(';')),
+        Some((first, rest)) if first.starts_with("sep=") => {
+            (rest, first[4..].chars().next().unwrap_or(';'))
+        }
         _ => (text, delimiter(text)),
     };
     let mut rows = Rows::new();
     for (i, record) in records(text, delimiter, MAX_CELLS).into_iter().enumerate() {
-        let cells: Vec<(u32, String)> =
-            record.iter().enumerate().map(|(c, v)| (c as u32, one_line(v))).filter(|c| !c.1.is_empty()).collect();
+        let cells: Vec<(u32, String)> = record
+            .iter()
+            .enumerate()
+            .map(|(c, v)| (c as u32, one_line(v)))
+            .filter(|c| !c.1.is_empty())
+            .collect();
         if !cells.is_empty() {
             rows.insert(i as u32, cells);
         }
     }
-    vec![Page { text: lines(rows), ..Page::default() }]
+    vec![Page {
+        text: lines(rows),
+        ..Page::default()
+    }]
 }
 
 /// The candidate that splits the most of the first lines into the same number of fields.
@@ -206,7 +241,11 @@ fn delimiter(text: &str) -> char {
     let head = &text[..text.floor_char_boundary(16 * 1024)];
     let mut best = (';', (0, 0));
     for d in [';', '\t', ','] {
-        let counts: Vec<usize> = records(head, d, 2000).iter().take(20).map(|r| r.len() - 1).collect();
+        let counts: Vec<usize> = records(head, d, 2000)
+            .iter()
+            .take(20)
+            .map(|r| r.len() - 1)
+            .collect();
         let score = counts
             .iter()
             .filter(|&&n| n > 0)

@@ -48,7 +48,10 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Answe
     let layers = if cfg!(target_os = "macos") { 1000 } else { 0 };
     let params = LlamaModelParams::default().with_n_gpu_layers(layers);
     let loaded = LlamaModel::load_from_file(backend()?, folder.join(file.name()), &params)?;
-    Ok(Box::new(Local { model: loaded, qwen: model.id.starts_with("qwen") }))
+    Ok(Box::new(Local {
+        model: loaded,
+        qwen: model.id.starts_with("qwen"),
+    }))
 }
 
 impl Local {
@@ -65,7 +68,9 @@ impl Local {
             LlamaChatMessage::new("user".into(), prompt::SLOT.into())?,
         ];
         let rendered = self.model.apply_chat_template(&template, &chat, true)?;
-        let (before, after) = rendered.split_once(prompt::SLOT).context("the chat template lost the message")?;
+        let (before, after) = rendered
+            .split_once(prompt::SLOT)
+            .context("the chat template lost the message")?;
         let mut after = after.to_string();
         if self.qwen {
             // an empty thought, so that Qwen3 answers straight away
@@ -78,8 +83,14 @@ impl Local {
         let intro = plain(prompt::INTRO);
         let ask = plain(&prompt::question(question));
         let used = tokens.len() + intro.len() + ask.len() + tail.len();
-        let budget = (CONTEXT - MAX_ANSWER).checked_sub(used).context("the question is too long")?;
-        let quoted = passages.iter().enumerate().map(|(i, h)| plain(&prompt::passage(i + 1, h))).collect();
+        let budget = (CONTEXT - MAX_ANSWER)
+            .checked_sub(used)
+            .context("the question is too long")?;
+        let quoted = passages
+            .iter()
+            .enumerate()
+            .map(|(i, h)| plain(&prompt::passage(i + 1, h)))
+            .collect();
         tokens.extend(intro);
         tokens.extend(prompt::fit(quoted, budget).into_iter().flatten());
         tokens.extend(ask);
@@ -89,7 +100,12 @@ impl Local {
 }
 
 impl Answerer for Local {
-    fn answer(&mut self, question: &str, passages: &[Hit], on_text: &mut dyn FnMut(&str) -> bool) -> anyhow::Result<()> {
+    fn answer(
+        &mut self,
+        question: &str,
+        passages: &[Hit],
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> anyhow::Result<()> {
         let tokens = self.prompt(question, passages)?;
         // made anew for each answer, so its memory is freed in between
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32;
@@ -110,13 +126,20 @@ impl Answerer for Local {
             }
             batch.clear();
             for (j, &token) in chunk.iter().enumerate() {
-                batch.add(token, position, &[0], i + 1 == chunks && j + 1 == chunk.len())?;
+                batch.add(
+                    token,
+                    position,
+                    &[0],
+                    i + 1 == chunks && j + 1 == chunk.len(),
+                )?;
                 position += 1;
             }
             context.decode(&mut batch)?;
         }
 
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
         let mut sampler = LlamaSampler::chain_simple([
             LlamaSampler::penalties(self.model.vocab().n_tokens(), 64, 1.05, 0.0, 0.0),
             LlamaSampler::top_k(40),

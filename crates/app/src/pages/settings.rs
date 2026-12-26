@@ -16,14 +16,23 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Language");
         // every language is named in itself
-        let names: Vec<String> = crate::i18n::LANGS.iter().map(|l| l.name.to_string()).collect();
-        let mut i = crate::i18n::LANGS.iter().position(|l| l.code == s.language).unwrap_or(0);
+        let names: Vec<String> = crate::i18n::LANGS
+            .iter()
+            .map(|l| l.name.to_string())
+            .collect();
+        let mut i = crate::i18n::LANGS
+            .iter()
+            .position(|l| l.code == s.language)
+            .unwrap_or(0);
         if widgets::seg(ui, "language", &mut i, &names) {
             new.language = crate::i18n::LANGS[i].code.into();
         }
         ui.add_space(8.0);
         widgets::heading(ui, "Appearance");
-        let names: Vec<String> = ["Like the computer", "Light", "Dark"].iter().map(|n| crate::i18n::tr(n)).collect();
+        let names: Vec<String> = ["Like the computer", "Light", "Dark"]
+            .iter()
+            .map(|n| crate::i18n::tr(n))
+            .collect();
         let mut i = s.theme.min(2);
         if widgets::seg(ui, "theme", &mut i, &names) {
             new.theme = i;
@@ -34,7 +43,10 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Results shown for one search");
         let names: Vec<String> = RESULTS.iter().map(|n| n.to_string()).collect();
-        let mut i = RESULTS.iter().position(|n| *n == s.results).unwrap_or(usize::MAX);
+        let mut i = RESULTS
+            .iter()
+            .position(|n| *n == s.results)
+            .unwrap_or(usize::MAX);
         if widgets::seg(ui, "results", &mut i, &names) {
             new.results = RESULTS[i];
         }
@@ -42,7 +54,11 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
 
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Search by meaning");
-        let installed: Vec<_> = view.models.iter().filter(|m| m.installed && m.info.kind == ModelKind::Search).collect();
+        let installed: Vec<_> = view
+            .models
+            .iter()
+            .filter(|m| m.installed && m.info.kind == ModelKind::Search)
+            .collect();
         if installed.is_empty() {
             widgets::muted(ui, "No model downloaded yet. Search works by words.");
         } else {
@@ -62,13 +78,20 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         }
         ui.add_space(8.0);
         widgets::heading(ui, "Written answers");
-        let installed: Vec<_> = view.models.iter().filter(|m| m.installed && m.info.kind == ModelKind::Answer).collect();
+        let installed: Vec<_> = view
+            .models
+            .iter()
+            .filter(|m| m.installed && m.info.kind == ModelKind::Answer)
+            .collect();
         if installed.is_empty() {
             widgets::muted(ui, "No model for answers downloaded yet.");
         } else {
             let mut names = vec![crate::i18n::tr("None")];
             names.extend(installed.iter().map(|m| m.info.name.to_string()));
-            let mut i = installed.iter().position(|m| s.answer_model.as_deref() == Some(m.info.id)).map_or(0, |i| i + 1);
+            let mut i = installed
+                .iter()
+                .position(|m| s.answer_model.as_deref() == Some(m.info.id))
+                .map_or(0, |i| i + 1);
             if widgets::seg(ui, "answers", &mut i, &names) {
                 new.answer_model = i.checked_sub(1).map(|i| installed[i].info.id.into());
             }
@@ -82,7 +105,11 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Where your data is kept");
         widgets::muted(ui, "Copies of your documents, the search index and the models are all in this folder on your computer.");
-        ui.add(egui::Label::new(widgets::raw(st.dir.display().to_string(), 13.5, p.ink)).wrap().selectable(true));
+        ui.add(
+            egui::Label::new(widgets::raw(st.dir.display().to_string(), 13.5, p.ink))
+                .wrap()
+                .selectable(true),
+        );
         if widgets::button(ui, "Open folder", Kind::Secondary).clicked() {
             st.requests.push(Request::Open(st.dir.clone()));
         }

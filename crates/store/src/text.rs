@@ -3,16 +3,17 @@
 /// Common Slovak and English words that say nothing about a passage (without diacritics).
 const STOP: &[&str] = &[
     // Slovak
-    "a", "aby", "aj", "ak", "ako", "aky", "aka", "ake", "ale", "alebo", "ani", "az", "bez", "bol", "bola", "boli", "bolo",
-    "bude", "budu", "by", "co", "do", "ho", "i", "ich", "im", "ja", "je", "jeho", "jej", "ju", "k", "kde", "kedy", "ked",
-    "ktora", "ktore", "ktori", "ktory", "ktoru", "ku", "ma", "mam", "mi", "mna", "mu", "na", "nad", "nam", "nas", "nie",
-    "o", "od", "po", "pod", "pre", "pred", "pri", "s", "sa", "si", "so", "som", "su", "ta", "tak", "tam", "tato", "ten",
-    "tento", "tie", "tieto", "to", "toho", "tom", "tomu", "tu", "tuto", "ty", "u", "uz", "v", "vam", "vas", "vo", "z",
-    "za", "ze", "zo",
-    // English
-    "an", "and", "are", "as", "at", "be", "been", "but", "for", "from", "has", "have", "how", "in", "is", "it", "its",
-    "near", "not", "of", "on", "or", "that", "the", "their", "there", "these", "this", "was", "we", "were", "what",
-    "when", "where", "which", "who", "will", "with", "you", "your",
+    "a", "aby", "aj", "ak", "ako", "aky", "aka", "ake", "ale", "alebo", "ani", "az", "bez", "bol",
+    "bola", "boli", "bolo", "bude", "budu", "by", "co", "do", "ho", "i", "ich", "im", "ja", "je",
+    "jeho", "jej", "ju", "k", "kde", "kedy", "ked", "ktora", "ktore", "ktori", "ktory", "ktoru",
+    "ku", "ma", "mam", "mi", "mna", "mu", "na", "nad", "nam", "nas", "nie", "o", "od", "po", "pod",
+    "pre", "pred", "pri", "s", "sa", "si", "so", "som", "su", "ta", "tak", "tam", "tato", "ten",
+    "tento", "tie", "tieto", "to", "toho", "tom", "tomu", "tu", "tuto", "ty", "u", "uz", "v",
+    "vam", "vas", "vo", "z", "za", "ze", "zo", // English
+    "an", "and", "are", "as", "at", "be", "been", "but", "for", "from", "has", "have", "how", "in",
+    "is", "it", "its", "near", "not", "of", "on", "or", "that", "the", "their", "there", "these",
+    "this", "was", "we", "were", "what", "when", "where", "which", "who", "will", "with", "you",
+    "your",
 ];
 
 /// Longer questions than this add nothing.
@@ -47,12 +48,21 @@ fn plain(c: char) -> char {
 /// The words of a text: lower case, no diacritics.
 fn words(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || is_mark(c)))
-        .map(|w| w.chars().filter(|c| !is_mark(*c)).flat_map(char::to_lowercase).filter(|c| !is_mark(*c)).map(plain).collect::<String>())
+        .map(|w| {
+            w.chars()
+                .filter(|c| !is_mark(*c))
+                .flat_map(char::to_lowercase)
+                .filter(|c| !is_mark(*c))
+                .map(plain)
+                .collect::<String>()
+        })
         .filter(|w| !w.is_empty())
 }
 
 /// Longer endings of nouns and adjectives (without diacritics), longest first.
-const ENDINGS: &[&str] = &["eho", "emu", "ych", "ich", "ymi", "imi", "ami", "ach", "iam", "ou"];
+const ENDINGS: &[&str] = &[
+    "eho", "emu", "ych", "ich", "ymi", "imi", "ami", "ach", "iam", "ou",
+];
 
 /// Forms of a three letter word (daň): a prefix that short would find anything (Daniel).
 const SHORT_FORMS: &[&str] = &["e", "i", "ou", "ami", "iam"];
@@ -68,7 +78,9 @@ fn stem(word: &str) -> Option<&str> {
     if n < 4 || word.chars().any(char::is_numeric) {
         return None;
     }
-    let long = ENDINGS.iter().find_map(|e| word.strip_suffix(e).filter(|s| s.chars().count() >= 3));
+    let long = ENDINGS
+        .iter()
+        .find_map(|e| word.strip_suffix(e).filter(|s| s.chars().count() >= 3));
     if long.is_some() {
         return long;
     }
@@ -78,7 +90,10 @@ fn stem(word: &str) -> Option<&str> {
         4..=6 => 1,
         _ => 2,
     };
-    let end = word.char_indices().nth(n - cut).map_or(word.len(), |(i, _)| i);
+    let end = word
+        .char_indices()
+        .nth(n - cut)
+        .map_or(word.len(), |(i, _)| i);
     Some(&word[..end])
 }
 
@@ -134,7 +149,10 @@ pub(crate) fn runs(text: &str) -> std::collections::HashSet<Vec<String>> {
 }
 
 /// Whether most of the shorter passage is in the other one too.
-pub(crate) fn near_copy(a: &std::collections::HashSet<Vec<String>>, b: &std::collections::HashSet<Vec<String>>) -> bool {
+pub(crate) fn near_copy(
+    a: &std::collections::HashSet<Vec<String>>,
+    b: &std::collections::HashSet<Vec<String>>,
+) -> bool {
     let (small, big) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     let same = small.iter().filter(|r| big.contains(*r)).count();
     same * 10 >= small.len() * 6
@@ -147,9 +165,14 @@ mod tests {
     #[test]
     fn endings_are_cut_and_nothing_is_syntax() {
         assert_eq!(fts_query("Faktúry").unwrap(), "\"faktury\" OR \"faktu\"*");
-        assert_eq!(fts_query("suma 2026001").unwrap(), "\"suma\" OR \"sum\"* OR \"2026001\"");
+        assert_eq!(
+            fts_query("suma 2026001").unwrap(),
+            "\"suma\" OR \"sum\"* OR \"2026001\""
+        );
         // stop words go, unless there is nothing else
-        assert!(fts_query("kedy je DPH").unwrap().starts_with("\"dph\" OR \"dphe\""));
+        assert!(fts_query("kedy je DPH")
+            .unwrap()
+            .starts_with("\"dph\" OR \"dphe\""));
         assert_eq!(fts_query("to je").unwrap(), "\"to\" OR \"je\"");
         assert_eq!(fts_query("\"*()- "), None);
         // decomposed letters stay one word

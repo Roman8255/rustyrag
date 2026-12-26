@@ -11,7 +11,12 @@ const K: f32 = 60.0;
 /// Each list keeps at least this many passages (more for a large `limit`).
 const DEPTH: usize = 50;
 
-pub(crate) fn search(db: &Connection, words: Option<&str>, vectors: &[(String, Vec<f32>)], limit: usize) -> Result<Vec<Hit>> {
+pub(crate) fn search(
+    db: &Connection,
+    words: Option<&str>,
+    vectors: &[(String, Vec<f32>)],
+    limit: usize,
+) -> Result<Vec<Hit>> {
     if limit == 0 {
         return Ok(Vec::new());
     }
@@ -59,7 +64,8 @@ pub(crate) fn search(db: &Connection, words: Option<&str>, vectors: &[(String, V
         })?;
         let words = runs(&hit.text);
         let repeats = hits.iter().zip(&taken).any(|(h, w): (&Hit, _)| {
-            (h.doc_id, h.page, &h.label) == (hit.doc_id, hit.page, &hit.label) && near_copy(&words, w)
+            (h.doc_id, h.page, &h.label) == (hit.doc_id, hit.page, &hit.label)
+                && near_copy(&words, w)
         });
         if repeats {
             copies.push(hit);
@@ -71,7 +77,11 @@ pub(crate) fn search(db: &Connection, words: Option<&str>, vectors: &[(String, V
     // near-copies only fill places that nothing else wants
     let room = limit - hits.len();
     hits.extend(copies.into_iter().take(room));
-    hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.chunk_id.cmp(&b.chunk_id)));
+    hits.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then(a.chunk_id.cmp(&b.chunk_id))
+    });
     Ok(hits)
 }
 
@@ -86,7 +96,13 @@ fn by_meaning(db: &Connection, model: &str, query: &[f32], depth: usize) -> Resu
         if bytes.len() != query.len() * 4 {
             continue;
         }
-        let dot: f32 = bytes.as_chunks::<4>().0.iter().zip(query).map(|(b, q)| f32::from_le_bytes(*b) * q).sum();
+        let dot: f32 = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(query)
+            .map(|(b, q)| f32::from_le_bytes(*b) * q)
+            .sum();
         if dot.is_finite() {
             scored.push((dot, r.get(0)?));
         }
@@ -106,6 +122,9 @@ fn by_words(db: &Connection, query: &str, depth: usize) -> Result<Vec<i64>> {
          ORDER BY bm25(words, 0.5, 1.0), c.id LIMIT ?3",
     )?;
     let in_text = format!("text : ({query})");
-    let rows = q.query_map(params![query, in_text, i64::try_from(depth).unwrap_or(i64::MAX)], |r| r.get(0))?;
+    let rows = q.query_map(
+        params![query, in_text, i64::try_from(depth).unwrap_or(i64::MAX)],
+        |r| r.get(0),
+    )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

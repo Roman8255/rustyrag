@@ -11,7 +11,8 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("rustyrag-models-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rustyrag-models-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Temp(dir)
@@ -36,7 +37,11 @@ fn server(body: &'static str) -> String {
             while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
                 line.clear();
             }
-            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
         }
     });
     address
@@ -45,15 +50,49 @@ fn server(body: &'static str) -> String {
 const HELLO: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
 const fn model(id: &'static str, files: &'static [File]) -> Model {
-    Model { id, name: id, kind: ModelKind::Search, about: "", recommended: false, repo: "o/r", revision: "v1", files }
+    Model {
+        id,
+        name: id,
+        kind: ModelKind::Search,
+        about: "",
+        recommended: false,
+        repo: "o/r",
+        revision: "v1",
+        files,
+    }
 }
 
 static GOOD: Model = model(
     "good",
-    &[File { path: "onnx/a.bin", size: 5, sha256: Some(HELLO) }, File { path: "b.bin", size: 5, sha256: None }],
+    &[
+        File {
+            path: "onnx/a.bin",
+            size: 5,
+            sha256: Some(HELLO),
+        },
+        File {
+            path: "b.bin",
+            size: 5,
+            sha256: None,
+        },
+    ],
 );
-static LONGER: Model = model("longer", &[File { path: "a.bin", size: 9, sha256: None }]);
-static SHORTER: Model = model("shorter", &[File { path: "a.bin", size: 3, sha256: None }]);
+static LONGER: Model = model(
+    "longer",
+    &[File {
+        path: "a.bin",
+        size: 9,
+        sha256: None,
+    }],
+);
+static SHORTER: Model = model(
+    "shorter",
+    &[File {
+        path: "a.bin",
+        size: 3,
+        sha256: None,
+    }],
+);
 static DAMAGED: Model = model(
     "damaged",
     &[File {
@@ -64,8 +103,11 @@ static DAMAGED: Model = model(
 );
 
 fn entries(temp: &Temp) -> Vec<String> {
-    let mut names: Vec<String> =
-        std::fs::read_dir(&temp.0).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = std::fs::read_dir(&temp.0)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     names.sort();
     names
 }
@@ -83,7 +125,10 @@ fn download_installs_all_files_and_reports_progress() {
     .unwrap();
     assert!(files::installed(&GOOD, &temp.0));
     assert_eq!(entries(&temp), ["good"]);
-    assert_eq!(std::fs::read_to_string(temp.0.join("good/a.bin")).unwrap(), "hello");
+    assert_eq!(
+        std::fs::read_to_string(temp.0.join("good/a.bin")).unwrap(),
+        "hello"
+    );
     assert_eq!(seen.first(), Some(&(0, 10)));
     assert_eq!(seen.last(), Some(&(10, 10)));
 }
@@ -93,7 +138,11 @@ fn failed_downloads_leave_nothing_behind() {
     let temp = Temp::new("bad");
     let base = server("hello");
     for bad in [&LONGER, &SHORTER, &DAMAGED] {
-        assert!(files::download(bad, &base, &temp.0, &mut |_, _| true).is_err(), "{}", bad.id);
+        assert!(
+            files::download(bad, &base, &temp.0, &mut |_, _| true).is_err(),
+            "{}",
+            bad.id
+        );
         assert!(!files::installed(bad, &temp.0));
     }
     // cancelled after the first file
@@ -136,21 +185,45 @@ fn unknown_models_are_refused() {
 #[test]
 fn catalog_is_honest_and_complete() {
     let catalog = LocalModels::new(PathBuf::new()).catalog();
-    let search = catalog.iter().filter(|m| m.kind == ModelKind::Search).count();
+    let search = catalog
+        .iter()
+        .filter(|m| m.kind == ModelKind::Search)
+        .count();
     assert_eq!(search, 3);
-    assert_eq!(catalog.len() - search, 1 + if cfg!(feature = "llm") { 2 } else { 0 });
-    assert_eq!(catalog.iter().filter(|m| m.recommended && m.kind == ModelKind::Search).count(), 1);
+    assert_eq!(
+        catalog.len() - search,
+        1 + if cfg!(feature = "llm") { 2 } else { 0 }
+    );
+    assert_eq!(
+        catalog
+            .iter()
+            .filter(|m| m.recommended && m.kind == ModelKind::Search)
+            .count(),
+        1
+    );
     for m in MODELS {
         assert_eq!(m.revision.len(), 40);
-        assert!(m.files.iter().all(|f| f.size > 0 && f.sha256.is_none_or(|s| s.len() == 64)), "{}", m.id);
+        assert!(
+            m.files
+                .iter()
+                .all(|f| f.size > 0 && f.sha256.is_none_or(|s| s.len() == 64)),
+            "{}",
+            m.id
+        );
         assert_eq!(m.info().size_mb as u64, m.bytes().div_ceil(1_000_000));
     }
 }
 
 #[test]
 fn e5_gets_prefixes_and_bge_does_not() {
-    assert_eq!(prefixed("multilingual-e5-small", Role::Query, "dph"), "query: dph");
-    assert_eq!(prefixed("multilingual-e5-base", Role::Passage, "dph"), "passage: dph");
+    assert_eq!(
+        prefixed("multilingual-e5-small", Role::Query, "dph"),
+        "query: dph"
+    );
+    assert_eq!(
+        prefixed("multilingual-e5-base", Role::Passage, "dph"),
+        "passage: dph"
+    );
     assert_eq!(prefixed("bge-m3", Role::Query, "dph"), "dph");
 }
 
@@ -247,7 +320,9 @@ fn a_question_finds_the_passage_in_the_other_language() {
             let started = std::time::Instant::now();
             let query = embedder.embed_query(question).unwrap();
             assert_eq!(query.len(), embedder.dim());
-            let vectors = embedder.embed_passages(&passages.map(String::from)).unwrap();
+            let vectors = embedder
+                .embed_passages(&passages.map(String::from))
+                .unwrap();
             let scores: Vec<f32> = vectors
                 .iter()
                 .map(|v| {
@@ -266,7 +341,10 @@ fn a_question_finds_the_passage_in_the_other_language() {
         }
     }
     for scores in together {
-        assert!(scores[..3].iter().all(|s| scores[3] > *s), "{ids:?}: {scores:?}");
+        assert!(
+            scores[..3].iter().all(|s| scores[3] > *s),
+            "{ids:?}: {scores:?}"
+        );
     }
 }
 
@@ -294,19 +372,38 @@ fn slovak_question_is_answered_with_a_citation() {
         hit("Faktúry sú splatné do 14 dní od dodania. Pri omeškaní sa účtuje úrok 0,05 % denne."),
     ];
     // eight passages of about 1200 characters, as the app sends them; the answer is in the last
-    let filler = "Účtovné doklady sa archivujú v kancelárii a ich prehľad vedie účtovné oddelenie. ".repeat(14);
+    let filler =
+        "Účtovné doklady sa archivujú v kancelárii a ich prehľad vedie účtovné oddelenie. "
+            .repeat(14);
     let mut long: Vec<Hit> = (0..7).map(|_| hit(&filler)).collect();
-    long.push(hit(&format!("{filler} Cestovné náhrady treba vyúčtovať do 10 pracovných dní po návrate.")));
+    long.push(hit(&format!(
+        "{filler} Cestovné náhrady treba vyúčtovať do 10 pracovných dní po návrate."
+    )));
     // (question, passages, what a right answer contains)
     let questions: [(&str, &[Hit], &[&str]); 4] = [
-        ("Koľko dní dovolenky majú zamestnanci a čo sa stane s nevyčerpanými?", &hits, &["25", "[1]"]),
-        ("Do kedy treba zaplatiť faktúru a čo hrozí pri omeškaní?", &hits, &["14", "[2]"]),
+        (
+            "Koľko dní dovolenky majú zamestnanci a čo sa stane s nevyčerpanými?",
+            &hits,
+            &["25", "[1]"],
+        ),
+        (
+            "Do kedy treba zaplatiť faktúru a čo hrozí pri omeškaní?",
+            &hits,
+            &["14", "[2]"],
+        ),
         // not in the passages: read the printed answer, it must say so and name no price
         ("Aká je výška stravného lístka?", &hits, &[]),
-        ("Do kedy treba vyúčtovať cestovné náhrady?", &long, &["10", "[8]"]),
+        (
+            "Do kedy treba vyúčtovať cestovné náhrady?",
+            &long,
+            &["10", "[8]"],
+        ),
     ];
-    let installed: Vec<_> =
-        models.catalog().into_iter().filter(|m| m.kind == ModelKind::Answer && models.installed(m.id)).collect();
+    let installed: Vec<_> = models
+        .catalog()
+        .into_iter()
+        .filter(|m| m.kind == ModelKind::Answer && models.installed(m.id))
+        .collect();
     assert!(!installed.is_empty(), "no answer model is downloaded");
     for m in installed {
         let started = std::time::Instant::now();
@@ -332,7 +429,11 @@ fn slovak_question_is_answered_with_a_citation() {
                 m.id,
                 pieces as f32 / writing
             );
-            assert!(expected.iter().all(|e| answer.contains(e)), "{}: {answer}", m.id);
+            assert!(
+                expected.iter().all(|e| answer.contains(e)),
+                "{}: {answer}",
+                m.id
+            );
         }
         // stopping after a few words, and the same loaded model still answers afterwards
         let mut words = 0;
@@ -343,7 +444,11 @@ fn slovak_question_is_answered_with_a_citation() {
                 words < 3
             })
             .unwrap();
-        println!("{}: stopped after {words} pieces, {:?}", m.id, started.elapsed());
+        println!(
+            "{}: stopped after {words} pieces, {:?}",
+            m.id,
+            started.elapsed()
+        );
         assert_eq!(words, 3);
         let mut again = String::new();
         answerer

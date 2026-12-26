@@ -7,7 +7,9 @@ pub fn host_allowed(host: &str, allowed: &[String]) -> bool {
     let name = match host.strip_prefix('[') {
         // [::1]:4280
         Some(rest) => match rest.split_once(']') {
-            Some((ip, port)) if port.is_empty() || valid_port(port.strip_prefix(':')) => return ip.parse::<std::net::Ipv6Addr>().is_ok(),
+            Some((ip, port)) if port.is_empty() || valid_port(port.strip_prefix(':')) => {
+                return ip.parse::<std::net::Ipv6Addr>().is_ok()
+            }
             _ => return false,
         },
         None => match host.split_once(':') {
@@ -26,7 +28,11 @@ fn valid_port(port: Option<&str>) -> bool {
 
 /// A browser says which page sent a POST. It has to be ours. Programs like curl say nothing.
 pub fn origin_allowed(origin: Option<&str>, host: &str) -> bool {
-    origin.is_none_or(|o| o.strip_prefix("http://").or_else(|| o.strip_prefix("https://")).is_some_and(|o| o.eq_ignore_ascii_case(host)))
+    origin.is_none_or(|o| {
+        o.strip_prefix("http://")
+            .or_else(|| o.strip_prefix("https://"))
+            .is_some_and(|o| o.eq_ignore_ascii_case(host))
+    })
 }
 
 /// The password of an `Authorization: Basic …` header. Any user name will do.

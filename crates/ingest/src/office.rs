@@ -18,7 +18,9 @@ pub fn check_zip(bytes: &[u8]) -> Result<(), Problem> {
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(damaged)?;
         let n = std::io::copy(&mut entry.take(left + 1), &mut std::io::sink()).map_err(damaged)?;
-        left = left.checked_sub(n).ok_or_else(|| Problem::Unreadable("unpacks to more than 300 MB".into()))?;
+        left = left
+            .checked_sub(n)
+            .ok_or_else(|| Problem::Unreadable("unpacks to more than 300 MB".into()))?;
     }
     Ok(())
 }
@@ -27,8 +29,14 @@ pub fn docx(bytes: &[u8]) -> Result<Vec<Page>, Problem> {
     check_zip(bytes)?;
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(damaged)?;
     let mut xml = String::new();
-    zip.by_name("word/document.xml").map_err(damaged)?.read_to_string(&mut xml).map_err(damaged)?;
-    Ok(vec![Page { text: document_text(&xml)?, ..Page::default() }])
+    zip.by_name("word/document.xml")
+        .map_err(damaged)?
+        .read_to_string(&mut xml)
+        .map_err(damaged)?;
+    Ok(vec![Page {
+        text: document_text(&xml)?,
+        ..Page::default()
+    }])
 }
 
 /// A table being read: finished cells of the current row and the cell being filled.

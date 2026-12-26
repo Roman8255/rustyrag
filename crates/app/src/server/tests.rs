@@ -24,22 +24,41 @@ impl Drop for Running {
 fn start(name: &str, password: Option<&str>) -> Running {
     let dir = std::env::temp_dir().join(format!("rustyrag-server-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let config = Config { listen: "127.0.0.1:0".into(), password: password.map(String::from), allowed_hosts: vec!["rag.test".into()], max_upload: 1000 };
+    let config = Config {
+        listen: "127.0.0.1:0".into(),
+        password: password.map(String::from),
+        allowed_hosts: vec!["rag.test".into()],
+        max_upload: 1000,
+    };
     let models = Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A, FAKE_ANSWER]));
     let (server, app) = open(config, dir.clone(), models).unwrap();
     let at = server.server_addr().to_ip().unwrap();
     let (server, app) = (Arc::new(server), Arc::new(app));
     let (s, a) = (server.clone(), app.clone());
     std::thread::spawn(move || serve(s, a));
-    Running { at, dir, app, server }
+    Running {
+        at,
+        dir,
+        app,
+        server,
+    }
 }
 
 impl Running {
     /// `headers` replace the normal `Host`, when they name one. Returns status and body.
-    fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> (u16, String) {
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> (u16, String) {
         let mut s = TcpStream::connect(self.at).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let mut head = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+        let mut head = format!(
+            "{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n",
+            body.len()
+        );
         if !headers.iter().any(|(k, _)| *k == "Host") {
             head += &format!("Host: {}\r\n", self.at);
         }
@@ -52,8 +71,17 @@ impl Running {
         let mut reply = Vec::new();
         let _ = s.read_to_end(&mut reply);
         let text = String::from_utf8_lossy(&reply).into_owned();
-        let status = text.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
-        (status, text.split_once("\r\n\r\n").map(|x| x.1.to_string()).unwrap_or_default())
+        let status = text
+            .split_whitespace()
+            .nth(1)
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0);
+        (
+            status,
+            text.split_once("\r\n\r\n")
+                .map(|x| x.1.to_string())
+                .unwrap_or_default(),
+        )
     }
 
     fn get(&self, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
@@ -72,7 +100,10 @@ impl Running {
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {
-        assert!(start.elapsed() < Duration::from_secs(10), "waited too long for {what}");
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "waited too long for {what}"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -80,8 +111,14 @@ fn wait(what: &str, mut done: impl FnMut() -> bool) {
 #[test]
 fn other_computers_need_a_password() {
     let config = |listen: &str, password: Option<&str>| {
-        let env = |k: &str| (k == "RUSTYRAG_PASSWORD").then(|| password.map(String::from)).flatten();
-        Config::read(&["rustyrag".into(), "--listen".into(), listen.into()], env).unwrap().check()
+        let env = |k: &str| {
+            (k == "RUSTYRAG_PASSWORD")
+                .then(|| password.map(String::from))
+                .flatten()
+        };
+        Config::read(&["rustyrag".into(), "--listen".into(), listen.into()], env)
+            .unwrap()
+            .check()
     };
     assert!(config("127.0.0.1:4280", None).is_ok());
     assert!(config("[::1]:4280", None).is_ok());
@@ -100,9 +137,20 @@ fn a_password_is_asked_for_everything() {
         assert_eq!(s.get(path, &[]).0, 401, "{path}");
     }
     // "user:nope", "user:heslo"
-    assert_eq!(s.get("/api/view", &[("Authorization", "Basic dXNlcjpub3Bl")]).0, 401);
-    assert_eq!(s.get("/api/view", &[("Authorization", "Basic dXNlcjpoZXNsbw==")]).0, 200);
-    assert_eq!(s.send("POST", "/api/notice", &[("X-RustyRag", "1")], b"").0, 401);
+    assert_eq!(
+        s.get("/api/view", &[("Authorization", "Basic dXNlcjpub3Bl")])
+            .0,
+        401
+    );
+    assert_eq!(
+        s.get("/api/view", &[("Authorization", "Basic dXNlcjpoZXNsbw==")])
+            .0,
+        200
+    );
+    assert_eq!(
+        s.send("POST", "/api/notice", &[("X-RustyRag", "1")], b"").0,
+        401
+    );
 }
 
 #[test]
@@ -112,10 +160,24 @@ fn password_and_host_checks() {
         assert!(!guard::same(wrong.as_bytes(), b"heslo"), "{wrong}");
     }
     let allowed = vec!["rag.test".to_string()];
-    for good in ["localhost", "localhost:4280", "127.0.0.1:4280", "[::1]:4280", "192.0.2.7", "rag.test:80"] {
+    for good in [
+        "localhost",
+        "localhost:4280",
+        "127.0.0.1:4280",
+        "[::1]:4280",
+        "192.0.2.7",
+        "rag.test:80",
+    ] {
         assert!(guard::host_allowed(good, &allowed), "{good}");
     }
-    for bad in ["", "evil.example", "127.0.0.1.evil.example:4280", "localhost.evil.example", "localhost:x", "[::1]evil"] {
+    for bad in [
+        "",
+        "evil.example",
+        "127.0.0.1.evil.example:4280",
+        "localhost.evil.example",
+        "localhost:x",
+        "[::1]evil",
+    ] {
         assert!(!guard::host_allowed(bad, &allowed), "{bad}");
     }
 }
@@ -126,18 +188,58 @@ fn other_sites_cannot_use_the_server() {
     let origin = format!("http://{}", s.at);
     // DNS rebinding: a foreign name that points here
     assert_eq!(s.get("/api/view", &[("Host", "evil.example")]).0, 403);
-    assert_eq!(s.get("/api/view", &[("Sec-Fetch-Site", "cross-site")]).0, 403);
-    assert_eq!(s.send("POST", "/api/notice", &[], b"").0, 403, "no custom header");
-    assert_eq!(s.send("POST", "/api/notice", &[("X-RustyRag", "1"), ("Origin", "http://evil.example")], b"").0, 403);
-    assert_eq!(s.send("POST", "/api/notice", &[("X-RustyRag", "1"), ("Origin", "null")], b"").0, 403);
-    assert_eq!(s.send("POST", "/api/notice", &[("X-RustyRag", "1"), ("Origin", &origin)], b"").0, 200);
+    assert_eq!(
+        s.get("/api/view", &[("Sec-Fetch-Site", "cross-site")]).0,
+        403
+    );
+    assert_eq!(
+        s.send("POST", "/api/notice", &[], b"").0,
+        403,
+        "no custom header"
+    );
+    assert_eq!(
+        s.send(
+            "POST",
+            "/api/notice",
+            &[("X-RustyRag", "1"), ("Origin", "http://evil.example")],
+            b""
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        s.send(
+            "POST",
+            "/api/notice",
+            &[("X-RustyRag", "1"), ("Origin", "null")],
+            b""
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        s.send(
+            "POST",
+            "/api/notice",
+            &[("X-RustyRag", "1"), ("Origin", &origin)],
+            b""
+        )
+        .0,
+        200
+    );
     assert_eq!(s.send("POST", "/api/upload?name=a.txt", &[], b"x").0, 403);
     assert_eq!(s.send("OPTIONS", "/api/search", &[], b"").0, 405);
 }
 
 #[test]
 fn upload_names_are_bare_file_names() {
-    for (raw, clean) in [("zmluva.pdf", "zmluva.pdf"), ("../../etc/passwd.txt", "passwd.txt"), ("C:\\Users\\a\\Faktúra č. 1.PDF", "Faktúra č. 1.PDF"), ("..hidden.txt", "hidden.txt"), ("a\n\0b.md", "ab.md")] {
+    for (raw, clean) in [
+        ("zmluva.pdf", "zmluva.pdf"),
+        ("../../etc/passwd.txt", "passwd.txt"),
+        ("C:\\Users\\a\\Faktúra č. 1.PDF", "Faktúra č. 1.PDF"),
+        ("..hidden.txt", "hidden.txt"),
+        ("a\n\0b.md", "ab.md"),
+    ] {
         assert_eq!(upload::clean_name(raw).as_deref(), Some(clean), "{raw}");
     }
     for bad in ["", "..", "/", "a/", ".txt", "noending", "x.txt/.."] {
@@ -145,7 +247,10 @@ fn upload_names_are_bare_file_names() {
     }
     let long = upload::clean_name(&format!("{}.pdf", "č".repeat(300))).unwrap();
     assert!(long.len() < 200);
-    assert_eq!(upload::percent_decode("Fakt%C3%BAra%20%2F.txt").as_deref(), Some("Faktúra /.txt"));
+    assert_eq!(
+        upload::percent_decode("Fakt%C3%BAra%20%2F.txt").as_deref(),
+        Some("Faktúra /.txt")
+    );
     assert_eq!(upload::percent_decode("%+1"), None);
     assert_eq!(upload::percent_decode("%4"), None);
 }
@@ -153,13 +258,33 @@ fn upload_names_are_bare_file_names() {
 #[test]
 fn upload_is_copied_into_the_library_and_the_temporary_file_goes() {
     let s = start("upload", None);
-    assert_eq!(s.post("/api/upload?name=..%2F..%2Fzmluva.txt", "Nájomné je 650 EUR mesačne.".as_bytes()).0, 200);
-    wait("the document", || s.view()["documents"][0]["name"] == "zmluva.txt");
+    assert_eq!(
+        s.post(
+            "/api/upload?name=..%2F..%2Fzmluva.txt",
+            "Nájomné je 650 EUR mesačne.".as_bytes()
+        )
+        .0,
+        200
+    );
+    wait("the document", || {
+        s.view()["documents"][0]["name"] == "zmluva.txt"
+    });
     let uploads = s.dir.join("uploads");
-    wait("the clean up", || std::fs::read_dir(&uploads).unwrap().next().is_none());
+    wait("the clean up", || {
+        std::fs::read_dir(&uploads).unwrap().next().is_none()
+    });
     // the same content again is cleaned up too
-    assert_eq!(s.post("/api/upload?name=copy.txt", "Nájomné je 650 EUR mesačne.".as_bytes()).0, 200);
-    wait("the clean up", || std::fs::read_dir(&uploads).unwrap().next().is_none());
+    assert_eq!(
+        s.post(
+            "/api/upload?name=copy.txt",
+            "Nájomné je 650 EUR mesačne.".as_bytes()
+        )
+        .0,
+        200
+    );
+    wait("the clean up", || {
+        std::fs::read_dir(&uploads).unwrap().next().is_none()
+    });
     assert_eq!(s.view()["documents"].as_array().unwrap().len(), 1);
     assert!(s.view()["documents"][0].get("path").is_none());
 }
@@ -178,8 +303,14 @@ fn bad_uploads_are_refused() {
     let mut reply = String::new();
     let _ = c.read_to_string(&mut reply);
     assert!(reply.starts_with("HTTP/1.1 413"), "{reply}");
-    assert!(std::fs::read_dir(s.dir.join("uploads")).unwrap().next().is_none());
-    assert_eq!(s.post("/api/search", &vec![b' '; MAX_JSON as usize + 1]).0, 413);
+    assert!(std::fs::read_dir(s.dir.join("uploads"))
+        .unwrap()
+        .next()
+        .is_none());
+    assert_eq!(
+        s.post("/api/search", &vec![b' '; MAX_JSON as usize + 1]).0,
+        413
+    );
 }
 
 #[test]
@@ -189,19 +320,46 @@ fn commands_reach_the_engine() {
     assert_eq!(s.post("/api/remove", br#"{"id":99}"#).0, 400);
     assert_eq!(s.post("/api/model/download", br#"{"id":"../x"}"#).0, 400);
     assert_eq!(s.post("/api/nothing", b"").0, 404);
-    assert_eq!(s.post("/api/settings", br#"{"language":"en","results":999,"search_models":["test-a","../x"]}"#).0, 200);
-    wait("the settings", || s.app.engine.view().settings.results == 50);
+    assert_eq!(
+        s.post(
+            "/api/settings",
+            br#"{"language":"en","results":999,"search_models":["test-a","../x"]}"#
+        )
+        .0,
+        200
+    );
+    wait("the settings", || {
+        s.app.engine.view().settings.results == 50
+    });
     let settings = s.app.engine.view().settings;
-    assert_eq!((settings.language.as_str(), settings.search_models), ("en", vec!["test-a".to_string()]));
+    assert_eq!(
+        (settings.language.as_str(), settings.search_models),
+        ("en", vec!["test-a".to_string()])
+    );
     assert_eq!(s.post("/api/model/download", br#"{"id":"test-b"}"#).0, 200);
-    wait("the model", || s.app.engine.view().models.iter().any(|m| m.info.id == "test-b" && m.installed));
+    wait("the model", || {
+        s.app
+            .engine
+            .view()
+            .models
+            .iter()
+            .any(|m| m.info.id == "test-b" && m.installed)
+    });
     assert!(s.get("/", &[]).1.contains("RustyRag"));
     assert_eq!(s.get("/api/lang", &[]).0, 200);
 }
 
 #[test]
 fn page_never_writes_document_text_as_markup() {
-    for forbidden in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "http://", "https://"] {
+    for forbidden in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+        "http://",
+        "https://",
+    ] {
         assert!(!SCRIPT.contains(forbidden), "{forbidden}");
     }
     assert!(!PAGE.contains("http://") && !PAGE.contains("https://") && !STYLE.contains("url("));
