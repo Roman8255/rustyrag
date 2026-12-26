@@ -1,4 +1,5 @@
 use super::*;
+use rustyrag_core::NOT_FOUND;
 use rustyrag_store::Counter;
 use std::time::Instant;
 
@@ -21,6 +22,10 @@ const BATCH: usize = 16;
 
 /// Passages the sorting model reads between two looks at the progress bar.
 const SORT_STEP: usize = 8;
+/// How many found passages an answer is written from, and how many sentences around the closest
+/// one the model reads of a long passage.
+const ANSWER_PASSAGES: usize = 5;
+const ANSWER_AROUND: usize = 2;
 /// How many of the best passages the sorting model reads a second time, with more around.
 const SECOND_LOOK: usize = 24;
 /// The say of the first pass in the final order, next to the sorting model's 1.
@@ -189,15 +194,32 @@ impl Worker {
             .active_models()
             .into_iter()
             .find(|m| !self.embedders.contains_key(m) && !self.errors.contains_key(m));
-        search.or_else(|| {
-            self.sorter()
-                .filter(|id| self.reranker.as_ref().is_none_or(|(have, _)| have != id))
-        })
+        search
+            .or_else(|| {
+                self.sorter()
+                    .filter(|id| self.reranker.as_ref().is_none_or(|(have, _)| have != id))
+            })
+            .or_else(|| self.cold_answerer())
+    }
+
+    /// The answer model, when it is wanted, there, and not loaded yet.
+    fn cold_answerer(&self) -> Option<String> {
+        let id = self.settings.answer_model.clone()?;
+        let loaded = self.answerer.try_lock().map_or(true, |slot| {
+            slot.as_ref().is_some_and(|(have, _)| *have == id)
+        });
+        (!loaded && self.models.installed(&id) && !self.errors.contains_key(&id)).then_some(id)
     }
 
     /// Load one model ahead of time, so that the first search does not wait for it.
     fn warm(&mut self, id: String) {
-        let loaded = if self.sorter().is_some_and(|s| s == id) {
+        let loaded = if self.cold_answerer().is_some_and(|a| a == id) {
+            self.models.load_answerer(&id).map(|m| {
+                if let Ok(mut slot) = self.answerer.try_lock() {
+                    *slot = Some((id.clone(), m));
+                }
+            })
+        } else if self.sorter().is_some_and(|s| s == id) {
             self.models.load_reranker(&id).map(|mut m| {
                 // the first run of a model is its slowest
                 let _ = m.scores("warm", &["warm".to_string()]);
@@ -785,6 +807,13 @@ impl Worker {
         }
         varied(&mut hits);
         hits.truncate(wanted);
+        for hit in &mut hits {
+            // the sentence to show and to give the answer model
+            let near = vectors
+                .iter()
+                .find_map(|(m, v)| self.store.closest(hit.chunk_id, m, v).ok().flatten());
+            hit.focus = near.unwrap_or_default();
+        }
         self.note_search(number, started.elapsed(), finished, &hits);
         lock(&self.view).search = SearchState {
             query,
@@ -992,6 +1021,16 @@ impl Worker {
             let v = lock(&self.view);
             (v.search.query.clone(), v.search.hits.clone())
         };
+        // only the best few, and of long ones only the neighbourhood of the closest sentence:
+        // reading is what takes the time, and less to read also means less to mix up
+        let hits: Vec<Hit> = hits
+            .into_iter()
+            .take(ANSWER_PASSAGES)
+            .map(|mut h| {
+                h.text = rustyrag_store::around(&h.text, &h.focus, ANSWER_AROUND);
+                h
+            })
+            .collect();
         let Some(id) = self
             .settings
             .answer_model
@@ -1033,8 +1072,26 @@ impl Worker {
             }
             if let Some((_, answerer)) = slot.as_mut() {
                 if live() {
+                    // held back while it may still turn out to be the "not found" reply
+                    let mut held = Some(String::new());
                     let r = answerer.answer(&question, &hits, &mut |piece| {
-                        change(&mut |a| a.text.push_str(piece));
+                        match held.as_mut() {
+                            Some(start) => {
+                                start.push_str(piece);
+                                let seen = start.trim_start();
+                                if seen.starts_with(NOT_FOUND) {
+                                    change(&mut |a| a.declined = true);
+                                    return false;
+                                }
+                                if !NOT_FOUND.starts_with(seen) {
+                                    let all = held.take().unwrap_or_default();
+                                    change(&mut |a| a.text.push_str(&all));
+                                } else {
+                                    change(&mut |_| {});
+                                }
+                            }
+                            None => change(&mut |a| a.text.push_str(piece)),
+                        }
                         live()
                     });
                     if let Err(e) = r {

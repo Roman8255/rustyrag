@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 /// Room for prompt and answer together, in tokens.
 const CONTEXT: usize = 6144;
 /// The longest answer.
-const MAX_ANSWER: usize = 768;
+const MAX_ANSWER: usize = 220;
 const BATCH: usize = 512;
 
 /// llama.cpp may be set up only once in a program.
@@ -145,15 +145,10 @@ impl Answerer for Local {
             self.used.read += chunk.len() as u64;
         }
 
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
+        // always the likeliest word: the same question gets the same answer
         let mut sampler = LlamaSampler::chain_simple([
             LlamaSampler::penalties(self.model.vocab().n_tokens(), 64, 1.05, 0.0, 0.0),
-            LlamaSampler::top_k(40),
-            LlamaSampler::top_p(0.9, 1),
-            LlamaSampler::temp(0.2),
-            LlamaSampler::dist(seed),
+            LlamaSampler::greedy(),
         ]);
         let mut text = Utf8Stream::default();
         for _ in 0..MAX_ANSWER {

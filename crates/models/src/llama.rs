@@ -48,7 +48,11 @@ impl Gguf {
         let file = model.files.first().context("the model has no file")?;
         let layers = if cfg!(target_os = "macos") { 1000 } else { 0 };
         let params = LlamaModelParams::default().with_n_gpu_layers(layers);
-        let model = Arc::new(LlamaModel::load_from_file(backend()?, folder.join(file.name()), &params)?);
+        let model = Arc::new(LlamaModel::load_from_file(
+            backend()?,
+            folder.join(file.name()),
+            &params,
+        )?);
         let (work, todo) = channel::<Work>();
         let own = model.clone();
         let thread = std::thread::spawn(move || {
@@ -68,13 +72,18 @@ impl Gguf {
                 }
             }
         });
-        Ok(Gguf { model, work: Some(work), thread: Some(thread) })
+        Ok(Gguf {
+            model,
+            work: Some(work),
+            thread: Some(thread),
+        })
     }
 
     fn run(&self, inputs: &[Vec<LlamaToken>]) -> anyhow::Result<Vec<Vec<f32>>> {
         let (back, result) = channel();
         let work = self.work.as_ref().context("the model was closed")?;
-        work.send((inputs.to_vec(), back)).map_err(|_| anyhow::anyhow!("the model stopped"))?;
+        work.send((inputs.to_vec(), back))
+            .map_err(|_| anyhow::anyhow!("the model stopped"))?;
         result.recv().context("the model stopped")?
     }
 
@@ -125,7 +134,10 @@ fn new_context(model: &LlamaModel, pooling: LlamaPoolingType) -> anyhow::Result<
 }
 
 /// One result for each sequence of tokens, as many at once as fit.
-fn run(context: &mut LlamaContext<'_>, inputs: &[Vec<LlamaToken>]) -> anyhow::Result<Vec<Vec<f32>>> {
+fn run(
+    context: &mut LlamaContext<'_>,
+    inputs: &[Vec<LlamaToken>],
+) -> anyhow::Result<Vec<Vec<f32>>> {
     let mut out = Vec::with_capacity(inputs.len());
     let mut batch = LlamaBatch::new(ROOM, TOGETHER as i32);
     let mut waiting = 0;
@@ -193,7 +205,11 @@ impl Embedder for Search {
 struct Sorting(Gguf);
 
 pub(crate) fn load_reranker(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Reranker>> {
-    Ok(Box::new(Sorting(Gguf::load(model, folder, LlamaPoolingType::Rank)?)))
+    Ok(Box::new(Sorting(Gguf::load(
+        model,
+        folder,
+        LlamaPoolingType::Rank,
+    )?)))
 }
 
 impl Reranker for Sorting {

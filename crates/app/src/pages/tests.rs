@@ -43,6 +43,7 @@ fn hit(id: i64, page: Option<u32>, label: Option<&str>, text: &str) -> Hit {
         text: text.into(),
         score: 1.0,
         found_by: vec![WORDS.into(), FAKE_EMBED_A.into()],
+        focus: String::new(),
     }
 }
 
@@ -172,6 +173,7 @@ fn views() -> Vec<(&'static str, View)> {
         (
             "answer streaming",
             Answer {
+                declined: false,
                 text: "Faktúra je splatná".into(),
                 ..Default::default()
             },
@@ -182,6 +184,15 @@ fn views() -> Vec<(&'static str, View)> {
                 text: "Faktúra je splatná 15.01.2027 [1].".into(),
                 done: true,
                 error: None,
+                declined: false,
+            },
+        ),
+        (
+            "answer not found",
+            Answer {
+                done: true,
+                declined: true,
+                ..Default::default()
             },
         ),
         (

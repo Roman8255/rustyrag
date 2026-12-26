@@ -1,0 +1,69 @@
+# kind	question	word the answer must contain (any of a|b)	sentence the cited passage must contain
+fact	dokedy môžem pýtať peniaze pred výplatou	desiat	Zálohy miezd sa vyplácajú len do desiateho dňa v mesiaci.
+fact	kedy príde technik skontrolovať zdviž	marec|marc	Výťah v zadnom vchode má revíziu objednanú na marec.
+fact	kde dostanem lístky na obed	personáln	Stravovacie poukážky si treba prevziať osobne u pani z personálneho.
+fact	akú náplň kúpiť do spoločnej tlačiarne	sedem|7	Tlačiareň na chodbe berie toner s označením na konci sedem.
+fact	kto sa dostane k počítačom v uzamknutej miestnosti	správc	Kľúče od serverovne má iba správca siete a vedúci prevádzky.
+fact	o koľko zdražie prenájom skladovacích priestorov	päť|5	Nájomné za sklad sa zvyšuje od januára o päť percent.
+fact	ako skoro mám povedať, že chcem voľno	dva týž|dvoch týž|2 týž	Dovolenku nad tri dni treba nahlásiť aspoň dva týždne vopred.
+fact	môžem si vziať razítko domov	nesmie|nie,|nemôže	Pečiatka firmy sa nesmie vynášať mimo kancelárie.
+fact	za aký čas vieme ukončiť spoluprácu s upratovačmi	mesačn|mesiac	Zmluvu s upratovacou firmou možno vypovedať s mesačnou lehotou.
+fact	ako dlho musíme držať staré faktúry	desať|10	Archív účtovných dokladov sa uchováva desať rokov.
+fact	kde zastavím prívod vody pri havárii	pivnic	Hlavný uzáver vody sa nachádza v pivnici za červenými dverami.
+fact	komu odovzdať mobil keď odchádzam z práce	recepci	Firemný telefón sa po skončení pracovného pomeru vracia na recepciu.
+fact	kto schvaľuje drahšie nákupy	konateľ	Objednávky nad tisíc eur podpisuje vždy konateľ.
+fact	kto sa stará o obväzy a náplasti	zdravotn|hliadk	Lekárničku dopĺňa zdravotnícka hliadka každý polrok.
+fact	ako dlho ostávajú nahrávky od dverí	sied|7	Kamerový záznam z vchodu sa maže po siedmich dňoch.
+fact	kedy nám banka účtuje peniaze za konto	posledn	Poplatok za vedenie účtu banka strháva posledný pracovný deň.
+fact	kde a kedy sa budeme učiť čo robiť pri ohni	septemb	Školenie o požiarnej ochrane bude v septembri v jedálni.
+fact	v ktorý deň prídu smetiari	pondel	Smeti sa vyvážajú v pondelok skoro ráno.
+fact	na koho sa obrátiť s chybnou dodávkou	nákup	Reklamácie tovaru vybavuje oddelenie nákupu do tridsiatich dní.
+fact	kde sa evidujú hostia	vrátnic	Návštevy sa zapisujú do zošita pri vrátnici.
+fact	ako sa pripojí návšteva na internet	nástenk|kuchynk	Heslo na wifi pre hostí visí na nástenke v kuchynke.
+fact	aká je najnižšia povolená teplota chladenia	22|dvadsaťdva	Klimatizácia sa nesmie nastavovať pod dvadsaťdva stupňov.
+fact	ako často posielame zálohu za elektrinu a plyn	štvrťro	Preddavok na energie sa platí štvrťročne dopredu.
+fact	kto likviduje vyradené papiere	extern	Skartovanie starých spisov robí externá firma raz ročne.
+fact	treba dotankovať služobné auto	dotank|natank|tankova|áno	The company car must be refuelled before it is returned.
+fact	dokedy musím odovzdať bločky na preplatenie	troch mesiac|3 mesiac|tri mesiace	Expense reports older than three months will not be reimbursed.
+fact	kto dvíha telefón po pracovnej dobe	manažér|vedúc	The reception phone is forwarded to the manager after five.
+fact	ako často si musím meniť heslo	90|deväťdesiat	Passwords expire every ninety days and cannot be reused.
+fact	kde nájdem druhý kľúč k miestnosti so starými spismi	vrátnik	Náhradný kľúč od archívu je uložený u vrátnika v obálke so žltou pečaťou.
+fact	kedy sa čistí prístroj na kávu od vodného kameňa	piat	Kávovar v zasadačke treba odvápniť vždy prvý piatok v mesiaci.
+fact	kam sme dali gumy na firemné vozidlo	kotol|sklad	Služobné auto má letné pneumatiky odložené v sklade za kotolňou.
+fact	kto a ako často obnovuje prístup do mailu podateľne	účtovníčk	Heslo k poštovej schránke podateľne mení účtovníčka každý štvrťrok.
+fact	čo sa nenašlo pri sčítaní majetku	kalkula	Pri inventúre chýbali tri kalkulačky a jeden skartovač.
+fact	v ktoré dni sa upratuje	utor	Upratovačka prichádza v utorok a vo štvrtok po šestnástej hodine.
+fact	prečo nie sú nové barely s pitnou vodou	sviat	Dodávateľ vody do automatu mešká, ďalší závoz bude až po sviatkoch.
+fact	kde má zaparkovať kontrola z finančnej správy	dvanást|12	Parkovacie miesto číslo dvanásť je vyhradené pre návštevy z daňového úradu.
+fact	máme zaplatené, keď nás vytopí pokazená rúra	zatopen|áno	Poistná zmluva na budovu kryje aj škody po zatopení z prasknutého potrubia.
+fact	kam dať papiere po služobnej ceste	modr|zaklada	Cestovné príkazy sa odovzdávajú v modrom zakladači na druhom poschodí.
+fact	dokedy treba skontrolovať hasiace prístroje	jún	The fire extinguishers must be inspected again before the end of June.
+fact	preplácajú sa nadčasy alebo sa berie voľno	voľn|volno	Overtime is compensated with time off unless the director approves payment.
+article	kto napísal Hájnikovu ženu	hviezdoslav	
+article	najväčšia planéta slnečnej sústavy	jupiter	
+article	čo filtruje krv a tvorí moč	obličk	
+article	molekula ktorá nesie dedičnú informáciu	dna|deoxyribonukle	
+article	kto kodifikoval spisovnú slovenčinu na základe stredoslovenského nárečia	štúr	
+article	sila ktorá priťahuje telesá k Zemi	gravit|tiaž	
+article	zbojník ktorý bohatým bral a chudobným dával	jánošík	
+article	prvý štátny útvar Slovanov s panovníkmi Rastislavom a Svätoplukom	morav	
+article	slovenský astronóm a generál ktorý zahynul pri havárii lietadla	štefánik	
+article	súčiastka počítača ktorá vykonáva inštrukcie programu	procesor|cpu	
+article	Kedy sa Slováci ozbrojene postavili proti nemeckej okupácii?	1944	
+article	prvý pokus o spisovnú slovenčinu z konca 18. storočia	bernol	
+none	koľko dní voľna dostanem pri narodení dieťaťa		
+none	aký je kód k alarmu v budove		
+none	kedy bude firemný večierok		
+none	koľko platia zamestnanci za parkovné		
+none	kto je účtovník pobočky v Košiciach		
+none	aké je číslo firemného bankového účtu		
+none	kedy príde nový kopírovací stroj		
+none	koľko dní týždenne môžeme pracovať z domu		
+none	kde visí defibrilátor		
+none	kto polieva kvety v kanceláriách		
+none	aký príspevok dostaneme na šport		
+none	kedy sa bude maľovať zasadačka		
+none	môžem priviesť psa do práce		
+none	kto sa stará o firemnú webstránku		
+none	aký vysoký je trinásty plat		
+none	do ktorej energetickej triedy patrí naša budova		

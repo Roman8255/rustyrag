@@ -3654,6 +3654,7 @@ dependencies = [
  "rustyrag-core",
  "rustyrag-engine",
  "rustyrag-models",
+ "rustyrag-store",
  "serde_json",
  "tiny_http",
 ]

@@ -84,6 +84,7 @@ pub(crate) fn search(
                 text: r.get(4)?,
                 score,
                 found_by,
+                focus: String::new(),
             })
         })?;
         let words = runs(&hit.text);

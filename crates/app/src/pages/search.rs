@@ -401,6 +401,8 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
             );
         } else if !a.done {
             widgets::muted(ui, "Reading the passages… This can take a little while.");
+        } else if a.declined {
+            ui.label(widgets::rt(NOT_IN_DOCUMENTS, 16.0, p.ink));
         } else if a.error.is_none() {
             widgets::muted(ui, "The answer was stopped before anything was written.");
         }
@@ -452,6 +454,8 @@ fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) 
         }
     });
 }
+
+const NOT_IN_DOCUMENTS: &str = "I did not find the answer in your documents. Look at the closest passages below, or ask in other words.";
 
 fn short(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
@@ -574,9 +578,9 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, o
         let (text, long) = if whole {
             (hit.text.clone(), true)
         } else {
-            excerpt(&hit.text, &view.search.query, 320)
+            excerpt(&hit.text, &hit.focus, &view.search.query, 320)
         };
-        let marks = matches(&text, &view.search.query);
+        let marks = marked(&text, &hit.focus, &view.search.query);
         ui.add(
             egui::Label::new(highlighted(&text, &marks, p))
                 .wrap()
@@ -732,14 +736,32 @@ pub(super) fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
 }
 
 /// A part of a long passage around the first searched word, and whether anything was left out.
-fn excerpt(text: &str, query: &str, max: usize) -> (String, bool) {
+/// The closest sentence as one mark, and the words of the question outside it.
+fn marked(text: &str, focus: &str, query: &str) -> Vec<Range<usize>> {
+    let mut all = matches(text, query);
+    if !focus.is_empty() {
+        if let Some(at) = text.find(focus) {
+            let sentence = at..at + focus.len();
+            all.retain(|m| m.end <= sentence.start || m.start >= sentence.end);
+            let before = all.iter().take_while(|m| m.end <= sentence.start).count();
+            all.insert(before, sentence);
+        }
+    }
+    all
+}
+
+/// Up to `max` characters of a long passage, around the closest sentence or else the first word of
+/// the question found in it.
+fn excerpt(text: &str, focus: &str, query: &str, max: usize) -> (String, bool) {
     let count = text.chars().count();
     if count <= max {
         return (text.into(), false);
     }
-    let first = matches(text, query)
-        .first()
-        .map_or(0, |m| text[..m.start].chars().count());
+    let first = Some(focus)
+        .filter(|f| !f.is_empty())
+        .and_then(|f| text.find(f))
+        .or_else(|| matches(text, query).first().map(|m| m.start))
+        .map_or(0, |at| text[..at].chars().count());
     let mut from = first.saturating_sub(max / 4).min(count - max);
     let chars: Vec<char> = text.chars().collect();
     // start and end between words
@@ -795,7 +817,7 @@ mod tests {
             "slovo ".repeat(200),
             "koniec ".repeat(200)
         );
-        let (cut, long) = excerpt(&text, "uhradu", 200);
+        let (cut, long) = excerpt(&text, "", "uhradu", 200);
         assert!(long && cut.starts_with('…') && cut.ends_with('…'));
         assert!(
             cut.contains("úhradu") && cut.chars().count() <= 202,

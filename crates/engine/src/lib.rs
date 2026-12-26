@@ -71,6 +71,8 @@ pub struct Answer {
     pub text: String,
     pub done: bool,
     pub error: Option<String>,
+    /// The model found no answer in the passages.
+    pub declined: bool,
 }
 
 #[derive(Clone, Debug, Default)]

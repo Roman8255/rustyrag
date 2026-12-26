@@ -139,6 +139,7 @@ The computer can read the passages found and answer in a few sentences. Nothing 
 Answer => Odpoveď
 Reading the passages… This can take a little while. => Čítam úryvky… Môže to chvíľu trvať.
 The answer was stopped before anything was written. => Odpoveď bola zastavená skôr, než sa niečo napísalo.
+I did not find the answer in your documents. Look at the closest passages below, or ask in other words. => Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úryvky nižšie alebo sa opýtajte inak.
 The answer could not be written. Try again; if it still fails, choose another model in Settings. => Odpoveď sa nepodarilo napísať. Skúste to znova; ak to stále nepôjde, v Nastaveniach vyberte iný model.
 Check important numbers and dates in the file itself. => Dôležité sumy a dátumy si overte priamo v súbore.
 Sources: => Zdroje:

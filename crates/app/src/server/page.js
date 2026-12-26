@@ -64,7 +64,7 @@ const TEXT = {
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
     ask_here: 'Čo hľadáte? Napríklad: výpovedná lehota', search_by: 'Hľadať podľa:', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
-    answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
+    not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
     drop_here: 'Sem pretiahnite súbory', kinds: 'PDF, Word, Excel, CSV a textové súbory', choose: 'Vybrať súbory',
     uploading: 'Nahrávam', uploaded: 'Nahraté', too_big: 'Súbor je príliš veľký.', bad_kind: 'Tento druh súboru sa nedá čítať.', failed: 'Nepodarilo sa.',
     empty: 'Zatiaľ tu nie sú žiadne dokumenty.', remove: 'Odstrániť', retry: 'Skúsiť znova', sure: 'Naozaj odstrániť?',
@@ -137,7 +137,7 @@ const TEXT = {
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
     ask_here: 'What are you looking for? For example: notice period', search_by: 'Search by:', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
-    answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
+    not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
     drop_here: 'Drop files here', kinds: 'PDF, Word, Excel, CSV and text files', choose: 'Choose files',
     uploading: 'Uploading', uploaded: 'Uploaded', too_big: 'The file is too big.', bad_kind: 'This kind of file cannot be read.', failed: 'That did not work.',
     empty: 'There are no documents yet.', remove: 'Remove', retry: 'Try again', sure: 'Really remove?',
@@ -253,7 +253,7 @@ function drawSearch() {
   const writer = view.models.some((m) => m.id === view.settings.answer_model && m.installed);
   const a = s.answer;
   $('answer').hidden = !(a || (writer && s.hits.length));
-  $('answer-text').textContent = a ? a.text + (a.done ? '' : ' …') : '';
+  $('answer-text').textContent = a ? (a.declined ? t('not_in_documents') : a.text + (a.done ? '' : ' …')) : '';
   $('answer-error').textContent = a && a.error ? t('failed') + ' ' + a.error : '';
   $('ask').hidden = !!a && !a.done;
   $('stop').hidden = !a || a.done;
@@ -279,9 +279,18 @@ function drawSearch() {
     const say = el('div', null, 'row');
     say.append(button(t('this_is_it'), () => mark(h.chunk_id), right ? 'primary' : null));
     if (right) say.append(el('span', t('noted'), 'muted'));
-    card.append(head, el('p', h.text, 'text'), by, say);
+    card.append(head, passage(h), by, say);
     return card;
   }));
+}
+
+// the passage with the sentence closest to the question marked; text only, never markup
+function passage(h) {
+  const p = el('p', null, 'text');
+  const at = h.focus ? h.text.indexOf(h.focus) : -1;
+  if (at < 0) { p.textContent = h.text; return p; }
+  p.append(h.text.slice(0, at), el('mark', h.focus), h.text.slice(at + h.focus.length));
+  return p;
 }
 
 function statusOf(s) {

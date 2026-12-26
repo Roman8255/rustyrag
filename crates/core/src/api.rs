@@ -69,7 +69,13 @@ pub struct Hit {
     pub score: f32,
     /// Which lists found it: model ids, and [`WORDS`].
     pub found_by: Vec<String>,
+    /// The sentence of `text` closest to the question, empty when not known.
+    #[serde(default)]
+    pub focus: String,
 }
+
+/// What an answer model replies, alone, when the passages do not hold the answer.
+pub const NOT_FOUND: &str = "NOT_FOUND";
 
 /// The name of the plain word search in [`Hit::found_by`].
 pub const WORDS: &str = "words";

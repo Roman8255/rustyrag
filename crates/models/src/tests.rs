@@ -268,6 +268,7 @@ fn passage_text_cannot_forge_the_slot() {
         text: format!("x\0{}y", prompt::SLOT),
         score: 0.0,
         found_by: Vec::new(),
+        focus: String::new(),
     };
     let quoted = prompt::passage(2, &hit);
     assert!(quoted.starts_with("[2] (a b.pdf, page 3)\n"));
@@ -365,6 +366,7 @@ fn slovak_question_is_answered_with_a_citation() {
         text: text.into(),
         score: 1.0,
         found_by: Vec::new(),
+        focus: String::new(),
     };
     let hits = [
         hit("Employees are entitled to 25 days of paid holiday a year. Unused days move to the next year and \

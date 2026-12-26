@@ -356,16 +356,8 @@ impl Store {
         Ok(())
     }
 
-    /// The part of a passage closest to the question, with `around` sentences on each side: what a
-    /// slow model should read when it cannot read everything. A short passage comes whole, so that a
-    /// line of an invoice is never read without the lines that say whose it is.
-    pub fn best_window(
-        &self,
-        chunk: i64,
-        model: &str,
-        query: &[f32],
-        around: usize,
-    ) -> Result<Option<String>> {
+    /// The sentence (or few short ones) of a passage closest to the question.
+    pub fn closest(&self, chunk: i64, model: &str, query: &[f32]) -> Result<Option<String>> {
         let found = self
             .db
             .query_row("SELECT c.text, v.vec FROM chunks c JOIN vectors v ON v.chunk = c.id WHERE c.id = ?1 AND v.model = ?2", params![chunk, model], |r| {
@@ -375,10 +367,7 @@ impl Store {
         let Some((text, blob)) = found else {
             return Ok(None);
         };
-        if text.chars().count() <= SHORT {
-            return Ok(Some(text));
-        }
-        let parts = windows(&text, PIECE);
+        let mut parts = windows(&text, PIECE);
         let scores = blob.chunks_exact(query.len().max(1) * 4).map(|v| {
             v.as_chunks::<4>()
                 .0
@@ -393,8 +382,32 @@ impl Store {
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|b| b.0);
-        Ok(best
-            .map(|i| parts[i.saturating_sub(around)..(i + around + 1).min(parts.len())].join(" ")))
+        Ok(best.map(|i| parts.swap_remove(i)))
+    }
+
+    /// The part of a passage closest to the question, with `around` sentences on each side: what a
+    /// slow model should read when it cannot read everything. A short passage comes whole, so that a
+    /// line of an invoice is never read without the lines that say whose it is.
+    pub fn best_window(
+        &self,
+        chunk: i64,
+        model: &str,
+        query: &[f32],
+        around_it: usize,
+    ) -> Result<Option<String>> {
+        let text: Option<String> = self
+            .db
+            .query_row(
+                "SELECT text FROM chunks WHERE id = ?1",
+                params![chunk],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(text) = text else { return Ok(None) };
+        let Some(focus) = self.closest(chunk, model, query)? else {
+            return Ok(None);
+        };
+        Ok(Some(around(&text, &focus, around_it)))
     }
 
     /// The vector of a search made before, so the model need not work it out again.
@@ -511,6 +524,18 @@ fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
 
 /// Longest piece of a passage that gets a vector of its own, in characters.
 const PIECE: usize = 120;
+
+/// The part of `text` with `focus` and `count` parts on each side of it; a short text, or one
+/// without `focus`, comes whole.
+pub fn around(text: &str, focus: &str, count: usize) -> String {
+    let parts = windows(text, PIECE);
+    match parts.iter().position(|p| p == focus) {
+        Some(i) if text.chars().count() > SHORT => {
+            parts[i.saturating_sub(count)..(i + count + 1).min(parts.len())].join(" ")
+        }
+        _ => text.to_string(),
+    }
+}
 
 /// A passage cut at sentence and line ends into parts of at most `limit` characters (a single
 /// longer sentence stays whole).

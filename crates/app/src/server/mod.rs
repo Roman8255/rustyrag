@@ -406,7 +406,7 @@ fn view_json(v: &View, max_upload: u64) -> Value {
         "queue": v.queue.as_ref().map(|q| json!({ "done": q.done, "total": q.total, "fraction": q.fraction, "current": q.current, "next": q.next })),
         "search": { "query": s.query, "searching": s.searching, "step": s.step.as_ref().map(|p| json!({ "label": p.label, "detail": p.detail, "fraction": p.fraction })), "hits": s.hits, "used": s.used, "partial": s.partial,
             "number": s.number, "marked": s.marked.map(|chunk| json!({ "chunk": chunk })),
-            "answer": s.answer.as_ref().map(|a| json!({ "text": a.text, "done": a.done, "error": a.error })) },
+            "answer": s.answer.as_ref().map(|a| json!({ "text": a.text, "done": a.done, "error": a.error, "declined": a.declined })) },
         "notice": v.notice,
         "busy": v.busy,
         "max_upload": max_upload,
