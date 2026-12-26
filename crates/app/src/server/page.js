@@ -3,6 +3,61 @@
 
 const TEXT = {
   sk: {
+    analytics: 'Prehľad',
+    stats_counting: 'Počítam…',
+    this_is_it: 'Toto je ono',
+    not_here: 'Nie je to tu',
+    noted: 'Zapísané. Ďalším stlačením to zrušíte.',
+    stats_local: 'Čísla o vašej knižnici a hľadaní. Ostávajú v tomto počítači.',
+    stats_erase: 'Vymazať všetky štatistiky',
+    stats_sure: 'Vymazať všetky štatistiky? Vymažú sa počty hľadaní a tokenov aj vaše označenia. Dokumenty ostanú.',
+    stats_found: 'Nájde správny dokument?',
+    stats_marks_hint: 'RustyRag to sám nevie. Tieto čísla vychádzajú len z vašich vlastných označení: pod správnym výsledkom stlačte „Toto je ono“, alebo pod výsledkami „Nie je to tu“.',
+    stats_no_marks: 'Zatiaľ nie je nič označené.',
+    stats_right_first: 'správny ako prvý',
+    stats_first_five: 'medzi prvými piatimi',
+    stats_marked: 'označených hľadaní',
+    stats_first: 'Prvý',
+    stats_second: 'Druhý až piaty',
+    stats_lower: 'Nižšie',
+    stats_missing: 'Nenájdený',
+    stats_missed: 'Kedy sa nenašiel',
+    stats_searches: 'Hľadania',
+    stats_no_searches: 'Zatiaľ žiadne hľadanie. Hľadanie počas písania sa nepočíta: stlačte Enter.',
+    stats_in_all: 'hľadaní spolu',
+    stats_median: 'obvyklý čas (medián)',
+    stats_usual: 'obvykle',
+    stats_slowest: 'najpomalšie',
+    stats_sorted: 'znova prečítané a zoradené',
+    stats_per_day: 'Hľadania po dňoch za posledné dva týždne',
+    stats_latest: 'Ako dlho trvali posledné hľadania',
+    stats_older: 'staršie',
+    stats_newest: 'najnovšie',
+    stats_first_by: 'Čo našlo prvý výsledok',
+    stats_only_words: 'iba presné slová',
+    stats_only_meaning: 'iba význam',
+    stats_both: 'oboje spolu',
+    stats_first_models: 'Modely, ktoré našli prvý výsledok',
+    stats_library: 'Vaša knižnica',
+    stats_documents: 'dokumentov',
+    stats_passages: 'úryvkov',
+    stats_database: 'databáza na disku',
+    stats_models: 'modely na disku',
+    stats_types: 'Dokumenty podľa druhu súboru',
+    stats_other: 'iné',
+    stats_embeddings: 'Embeddingy (čísla, ktoré nesú význam) pre každý model',
+    stats_unknown: 'zatiaľ neznáme',
+    stats_prepared: 'pripravených úryvkov',
+    stats_tokens: 'Tokeny (odhady)',
+    stats_tokens_hint: 'Tokeny sú malé kúsky textu, ktoré model číta. Tu sa len odhadujú podľa počtu písmen, berte ich teda ako približné.',
+    stats_stored: 'Uložené v knižnici',
+    stats_indexed: 'Prečítané pri príprave dokumentov',
+    stats_questions: 'Hľadania: vaše otázky',
+    stats_sorting: 'Hľadania: zoraďovanie nálezov',
+    stats_read: 'Odpovede: prečítané',
+    stats_written: 'Odpovede: napísané',
+    stats_through: 'Cez hľadania spolu:',
+    stats_answers: 'Napísaných odpovedí:',
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
     ask_here: 'Čo hľadáte? Napríklad: výpovedná lehota', search_by: 'Hľadať podľa:', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
@@ -18,6 +73,61 @@ const TEXT = {
     answer_model: 'Model na odpovede', none: 'žiadny', search_models: 'Modely na vyhľadávanie', lost: 'Spojenie so serverom sa prerušilo.',
   },
   en: {
+    analytics: 'Analytics',
+    stats_counting: 'Counting…',
+    this_is_it: 'This is it',
+    not_here: 'It is not here',
+    noted: 'Noted. Press again to take it back.',
+    stats_local: 'Numbers about your library and your searches. They stay on this computer.',
+    stats_erase: 'Erase all statistics',
+    stats_sure: 'Erase all statistics? The counts of searches and tokens and your marks are erased. Your documents stay.',
+    stats_found: 'Does it find the right document?',
+    stats_marks_hint: 'RustyRag cannot know this by itself. These numbers come only from your own marks: press “This is it” under the right result, or “It is not here” below the results.',
+    stats_no_marks: 'Nothing is marked yet.',
+    stats_right_first: 'right one first',
+    stats_first_five: 'in the first five',
+    stats_marked: 'searches you marked',
+    stats_first: 'First',
+    stats_second: 'Second to fifth',
+    stats_lower: 'Lower',
+    stats_missing: 'Not found',
+    stats_missed: 'Where it was not found',
+    stats_searches: 'Searches',
+    stats_no_searches: 'No searches yet. Looking while you type is not counted: press Enter.',
+    stats_in_all: 'searches in all',
+    stats_median: 'usual time (median)',
+    stats_usual: 'usually',
+    stats_slowest: 'slowest',
+    stats_sorted: 'read again and sorted',
+    stats_per_day: 'Searches on each day, the last two weeks',
+    stats_latest: 'How long the latest searches took',
+    stats_older: 'older',
+    stats_newest: 'newest',
+    stats_first_by: 'What found the first result',
+    stats_only_words: 'only exact words',
+    stats_only_meaning: 'only meaning',
+    stats_both: 'both together',
+    stats_first_models: 'Models that had found the first result',
+    stats_library: 'Your library',
+    stats_documents: 'documents',
+    stats_passages: 'passages',
+    stats_database: 'database on disk',
+    stats_models: 'models on disk',
+    stats_types: 'Documents by kind of file',
+    stats_other: 'other',
+    stats_embeddings: 'Embeddings (the numbers that hold the meaning) for each model',
+    stats_unknown: 'not known yet',
+    stats_prepared: 'passages prepared',
+    stats_tokens: 'Tokens (estimates)',
+    stats_tokens_hint: 'Tokens are the small pieces of text a model reads. They are estimated here from the number of letters, so take them as rough.',
+    stats_stored: 'Stored in the library',
+    stats_indexed: 'Read while preparing documents',
+    stats_questions: 'Searches: your questions',
+    stats_sorting: 'Searches: sorting the finds',
+    stats_read: 'Answers: read',
+    stats_written: 'Answers: written',
+    stats_through: 'Through searches in all:',
+    stats_answers: 'Written answers:',
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
     ask_here: 'What are you looking for? For example: notice period', search_by: 'Search by:', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
@@ -142,7 +252,16 @@ function drawSearch() {
   $('ask').hidden = !!a && !a.done;
   $('stop').hidden = !a || a.done;
 
-  if (!changed('hits', [s.hits, s.hits.map((h) => h.found_by.map(modelName))])) return;
+  // the person's marks: which result was right, or that none was
+  const marked = s.marked;
+  const mark = (chunk) => post('/api/mark', { number: s.number, chunk });
+  $('missing').hidden = !s.number || s.searching;
+  const gone = !!marked && marked.chunk === null;
+  $('not-here').classList.toggle('primary', gone);
+  $('not-here').onclick = () => mark(null);
+  $('not-here-noted').hidden = !gone;
+
+  if (!changed('hits', [s.number, s.marked, s.hits, s.hits.map((h) => h.found_by.map(modelName))])) return;
   $('hits').replaceChildren(...s.hits.map((h, i) => {
     const card = el('article', null, 'card');
     const head = el('div', null, 'row');
@@ -150,7 +269,11 @@ function drawSearch() {
     head.append(el('strong', '[' + (i + 1) + '] ' + h.doc_name, 'grow'), el('span', where, 'muted'));
     const by = el('div', null, 'row');
     by.append(el('span', t('found'), 'muted'), ...h.found_by.map((id) => el('span', modelName(id), 'badge')));
-    card.append(head, el('p', h.text, 'text'), by);
+    const right = !!marked && marked.chunk === h.chunk_id;
+    const say = el('div', null, 'row');
+    say.append(button(t('this_is_it'), () => mark(h.chunk_id), right ? 'primary' : null));
+    if (right) say.append(el('span', t('noted'), 'muted'));
+    card.append(head, el('p', h.text, 'text'), by, say);
     return card;
   }));
 }
@@ -232,6 +355,7 @@ function draw() {
   drawSearch();
   drawDocuments();
   drawModels();
+  drawStats();
 }
 
 let timer;
@@ -281,6 +405,7 @@ async function upload(files) {
 function show(page) {
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== page;
   for (const b of document.querySelectorAll('nav [data-page]')) b.classList.toggle('on', b.dataset.page === page);
+  lookAtStats();
 }
 
 for (const b of document.querySelectorAll('nav [data-page]')) b.addEventListener('click', () => show(b.dataset.page));
@@ -301,6 +426,11 @@ $('query').addEventListener('input', () => {
   if (length >= 3 || length === 0) pause = setTimeout(() => search(true), 400);
 });
 $('ask').addEventListener('click', () => post('/api/ask'));
+$('stats-erase').addEventListener('click', async () => {
+  if (!confirm(t('stats_sure'))) return;
+  await post('/api/stats/forget');
+  setTimeout(lookAtStats, 200);
+});
 $('stop').addEventListener('click', () => post('/api/stop'));
 $('choose').addEventListener('click', () => $('files').click());
 $('files').addEventListener('change', () => { upload([...$('files').files]); $('files').value = ''; });

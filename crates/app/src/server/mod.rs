@@ -25,6 +25,7 @@ const WORKERS: usize = 8;
 
 const PAGE: &str = include_str!("page.html");
 const SCRIPT: &str = include_str!("page.js");
+const STATS: &str = include_str!("stats.js");
 const STYLE: &str = include_str!("page.css");
 const SLOVAK: &str = include_str!("../../../../lang/sk.txt");
 
@@ -239,6 +240,12 @@ fn route(app: &App, request: &mut Request) -> Reply {
         Method::Get => match path {
             "/" => Reply::new(200, "text/html; charset=utf-8", PAGE),
             "/page.js" => Reply::new(200, "text/javascript; charset=utf-8", SCRIPT),
+            "/stats.js" => Reply::new(200, "text/javascript; charset=utf-8", STATS),
+            "/api/stats" => {
+                // counted on request only; this answers with the last count, the page asks again
+                app.engine.send(Cmd::LoadStats);
+                Reply::json(200, &json!(app.engine.view().stats.as_deref()))
+            }
             "/page.css" => Reply::new(200, "text/css; charset=utf-8", STYLE),
             "/api/view" => Reply::json(200, &view_json(&app.engine.view(), app.max_upload)),
             "/api/lang" => Reply::json(200, &slovak()),
@@ -331,6 +338,16 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
         "/api/model/cancel" => model().map(Cmd::CancelDownload),
         "/api/model/remove" => model().map(Cmd::RemoveModel),
         "/api/notice" => Some(Cmd::DismissNotice),
+        // `chunk`: the right passage, or null for "it is not here"
+        "/api/mark" => body["number"]
+            .as_u64()
+            .zip(body.get("chunk"))
+            .filter(|(_, chunk)| chunk.is_null() || chunk.is_i64())
+            .map(|(number, chunk)| Cmd::Mark {
+                number,
+                chunk: chunk.as_i64(),
+            }),
+        "/api/stats/forget" => Some(Cmd::ForgetStats),
         "/api/settings" => {
             let mut s = view.settings.clone();
             if let Some(v) = body["language"]
@@ -388,6 +405,7 @@ fn view_json(v: &View, max_upload: u64) -> Value {
         "settings": v.settings,
         "queue": v.queue.as_ref().map(|q| json!({ "done": q.done, "total": q.total, "fraction": q.fraction, "current": q.current, "next": q.next })),
         "search": { "query": s.query, "searching": s.searching, "step": s.step.as_ref().map(|p| json!({ "label": p.label, "detail": p.detail, "fraction": p.fraction })), "hits": s.hits, "used": s.used, "partial": s.partial,
+            "number": s.number, "marked": s.marked.map(|chunk| json!({ "chunk": chunk })),
             "answer": s.answer.as_ref().map(|a| json!({ "text": a.text, "done": a.done, "error": a.error })) },
         "notice": v.notice,
         "busy": v.busy,

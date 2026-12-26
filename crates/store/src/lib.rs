@@ -1,6 +1,7 @@
 //! The library database: documents, passages, vectors and both kinds of search.
 //! One SQLite file. Several `Store`s may be open on it at once (one per thread).
 mod search;
+mod stats;
 mod text;
 
 use anyhow::{Context, Result};
@@ -9,6 +10,8 @@ use rustyrag_core::{Chunk, DocStatus, Document, Hit, Problem};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub use stats::{Counter, SearchRecord};
 
 /// Raise together with a migration step in [`Store::open`].
 const SCHEMA_VERSION: i64 = 1;
@@ -90,6 +93,7 @@ impl Store {
             "CREATE TABLE IF NOT EXISTS queries (model TEXT NOT NULL, query TEXT NOT NULL, vec BLOB NOT NULL, used INTEGER NOT NULL, UNIQUE (model, query));
              CREATE TABLE IF NOT EXISTS history (query TEXT PRIMARY KEY, used INTEGER NOT NULL);",
         )?;
+        stats::prepare(&tx)?;
         // where a file came from, to notice later changes; added to older libraries too
         let tracked = tx
             .prepare("SELECT 1 FROM pragma_table_info('documents') WHERE name = 'seen_size'")?
@@ -422,7 +426,9 @@ impl Store {
 
     pub fn forget_history(&mut self) -> Result<()> {
         let tx = self.write()?;
-        tx.execute_batch("DELETE FROM history; DELETE FROM queries;")?;
+        tx.execute_batch(
+            "DELETE FROM history; DELETE FROM queries; UPDATE searches SET question = NULL;",
+        )?;
         tx.commit()?;
         Ok(())
     }

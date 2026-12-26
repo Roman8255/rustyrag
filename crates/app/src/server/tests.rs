@@ -361,6 +361,43 @@ fn page_never_writes_document_text_as_markup() {
         "https://",
     ] {
         assert!(!SCRIPT.contains(forbidden), "{forbidden}");
+        assert!(!STATS.contains(forbidden), "{forbidden}");
     }
     assert!(!PAGE.contains("http://") && !PAGE.contains("https://") && !STYLE.contains("url("));
+}
+
+#[test]
+fn searches_are_marked_counted_and_erased_over_the_web() {
+    let s = start("stats", None);
+    s.post(
+        "/api/upload?name=najom.txt",
+        "Nájomné je 650 EUR.".as_bytes(),
+    );
+    wait("the document", || {
+        s.view()["documents"][0]["status"] == "Ready"
+    });
+    assert_eq!(
+        s.post("/api/search", r#"{"query":"nájomné"}"#.as_bytes()).0,
+        200
+    );
+    wait("the results", || {
+        s.view()["search"]["hits"][0]["chunk_id"].is_i64()
+    });
+    let number = s.view()["search"]["number"].as_u64().unwrap();
+    for bad in ["{}", r#"{"number":1}"#, r#"{"number":1,"chunk":"x"}"#] {
+        assert_eq!(s.post("/api/mark", bad.as_bytes()).0, 400, "{bad}");
+    }
+    let mark = format!(r#"{{"number":{number},"chunk":null}}"#);
+    assert_eq!(s.post("/api/mark", mark.as_bytes()).0, 200);
+    wait("the mark", || {
+        s.view()["search"]["marked"] == json!({ "chunk": null })
+    });
+    let stats = || serde_json::from_str::<Value>(&s.get("/api/stats", &[]).1).unwrap();
+    wait("the numbers", || {
+        let v = stats();
+        v["searches"] == 1 && v["marks"]["missing"] == 1 && v["missed"][0]["question"] == "nájomné"
+    });
+    assert_eq!(s.post("/api/stats/forget", b"").0, 200);
+    wait("the erasing", || stats()["searches"] == 0);
+    assert_eq!(s.get("/stats.js", &[]).0, 200);
 }

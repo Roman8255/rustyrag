@@ -11,6 +11,7 @@ mod documents;
 mod models;
 mod search;
 mod settings;
+mod stats;
 #[cfg(test)]
 mod tests;
 
@@ -20,17 +21,25 @@ pub enum Page {
     Search,
     Documents,
     Models,
+    Analytics,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Page::Search, Page::Documents, Page::Models, Page::Settings];
+    pub const ALL: [Page; 5] = [
+        Page::Search,
+        Page::Documents,
+        Page::Models,
+        Page::Analytics,
+        Page::Settings,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Page::Search => "Search",
             Page::Documents => "Documents",
             Page::Models => "Models",
+            Page::Analytics => "Analytics",
             Page::Settings => "Settings",
         }
     }
@@ -40,6 +49,7 @@ impl Page {
             Page::Search => Icon::Search,
             Page::Documents => Icon::File,
             Page::Models => Icon::Cpu,
+            Page::Analytics => Icon::Chart,
             Page::Settings => Icon::Gear,
         }
     }
@@ -65,6 +75,7 @@ pub enum Request {
 pub enum Confirm {
     Document(i64, String),
     Model(String, &'static str),
+    Stats,
 }
 
 /// What the window remembers between frames and the engine does not need.
@@ -95,6 +106,8 @@ pub struct UiState {
     pub typed_at: Option<f64>,
     /// The search box took the keyboard since the page was opened.
     pub search_focused: bool,
+    /// When the numbers of the Analytics page were last asked for.
+    pub stats_asked: Option<f64>,
 }
 
 /// Search models that are downloaded and switched on in Settings.
@@ -383,6 +396,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
                         Page::Search => search::show(ui, view, st, out),
                         Page::Documents => documents::show(ui, view, st, out),
                         Page::Models => models::show(ui, view, st, out),
+                        Page::Analytics => stats::show(ui, view, st, out),
                         Page::Settings => settings::show(ui, view, st, out),
                     }
                     ui.add_space(40.0);

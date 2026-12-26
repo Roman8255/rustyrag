@@ -331,6 +331,11 @@ fn confirm(ctx: &egui::Context, st: &mut UiState, out: &mut Vec<Cmd>) {
     let Some(what) = &st.confirm else { return };
     let p = theme::pal_for(ctx.global_style().visuals.dark_mode);
     let (head, name, note) = match what {
+        Confirm::Stats => (
+            "Erase all statistics?",
+            String::new(),
+            "The counts of searches and tokens and your marks are erased. Your documents stay.",
+        ),
         Confirm::Document(_, name) => (
             "Remove this document?",
             name.clone(),
@@ -352,18 +357,25 @@ fn confirm(ctx: &egui::Context, st: &mut UiState, out: &mut Vec<Cmd>) {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing.y = 12.0;
             widgets::title(ui, head);
-            ui.add(egui::Label::new(widgets::raw(name, 16.0, p.ink).strong()).wrap());
+            if !name.is_empty() {
+                ui.add(egui::Label::new(widgets::raw(name, 16.0, p.ink).strong()).wrap());
+            }
             widgets::text(ui, note);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 no = widgets::button(ui, "Keep it", Kind::Secondary).clicked();
-                yes = widgets::button(ui, "Yes, remove", Kind::Danger).clicked();
+                let label = match what {
+                    Confirm::Stats => "Yes, erase",
+                    _ => "Yes, remove",
+                };
+                yes = widgets::button(ui, label, Kind::Danger).clicked();
             });
         });
     if yes {
         out.push(match what {
             Confirm::Document(id, _) => Cmd::Remove(*id),
             Confirm::Model(id, _) => Cmd::RemoveModel(id.clone()),
+            Confirm::Stats => Cmd::ForgetStats,
         });
     }
     if yes || no || modal.should_close() {
@@ -493,6 +505,20 @@ impl App {
         }
     }
 
+    /// Counting takes a moment on a large library, so it is done only while the page is open.
+    fn ask_for_stats(&mut self, ctx: &egui::Context) {
+        if self.st.page != Page::Analytics {
+            self.st.stats_asked = None;
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        if self.st.stats_asked.is_none_or(|at| now - at >= 2.0) {
+            self.st.stats_asked = Some(now);
+            self.engine.send(Cmd::LoadStats);
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(2));
+    }
+
     fn screenshot(&mut self, ctx: &egui::Context, view: &View) {
         let Some(path) = self.shot.clone() else {
             return;
@@ -507,6 +533,7 @@ impl App {
             None => self.query.is_none(),
         };
         // the cap keeps a run that never settles from hanging
+        let answered = answered && (self.st.page != Page::Analytics || view.stats.is_some());
         if (self.frame >= 90 && answered && !view.busy || self.frame >= 900) && !self.shot_asked {
             self.shot_asked = true;
             let ctx2 = ctx.clone();
@@ -556,6 +583,7 @@ impl eframe::App for App {
             self.engine.send(cmd);
         }
         self.requests(&ctx, frame);
+        self.ask_for_stats(&ctx);
         self.screenshot(&ctx, &view);
     }
 }

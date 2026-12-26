@@ -1,5 +1,6 @@
 //! Every page draws with every kind of view, and every text has a Slovak translation.
 use super::*;
+use rustyrag_core::stats::{Day, FileType, Marks, Missed, ModelVectors, Stats};
 use rustyrag_core::{
     data_dir, DocStatus, Document, FakeModels, Hit, ModelInfo, ModelProvider, Problem, FAKE_ANSWER,
     FAKE_EMBED_A, FAKE_EMBED_B, WORDS,
@@ -42,6 +43,54 @@ fn hit(id: i64, page: Option<u32>, label: Option<&str>, text: &str) -> Hit {
         text: text.into(),
         score: 1.0,
         found_by: vec![WORDS.into(), FAKE_EMBED_A.into()],
+    }
+}
+
+fn some_stats() -> Stats {
+    let day = |date: &str, searches| Day {
+        date: date.into(),
+        searches,
+        median_ms: 1400,
+    };
+    let vectors = |id: &str, vectors| ModelVectors {
+        id: id.into(),
+        passages: 1200,
+        vectors,
+        bytes: 9_000_000,
+    };
+    Stats {
+        documents: 12_345,
+        types: vec![
+            FileType {
+                ending: "pdf".into(),
+                documents: 12_000,
+                bytes: 3_000_000_000,
+            },
+            FileType::default(),
+        ],
+        passages: 50_000,
+        models: vec![vectors(FAKE_EMBED_A, Some(90_000)), vectors("gone", None)],
+        searches: 40,
+        sorted: 30,
+        median_ms: 900,
+        slowest_ms: 12_000,
+        days: vec![day("2026-12-25", 0), day("2026-12-26", 7)],
+        recent_ms: vec![300, 900, 12_000],
+        first_words_only: 1,
+        first_meaning_only: 2,
+        first_both: 3,
+        first_models: vec![(FAKE_EMBED_A.into(), 5)],
+        marks: Marks {
+            first: 6,
+            top5: 2,
+            lower: 1,
+            missing: 1,
+        },
+        missed: vec![Missed {
+            question: "kde je poistná zmluva".into(),
+            date: "2026-12-26".into(),
+        }],
+        ..Default::default()
     }
 }
 
@@ -173,6 +222,23 @@ fn views() -> Vec<(&'static str, View)> {
     v.models[1].indexed = (3, 3);
     v.search.partial = vec![FAKE_EMBED_B.into()];
     out.push(("partial model caught up", v));
+
+    for (name, stats, marked) in [
+        ("statistics, none yet", Stats::default(), None),
+        ("statistics", some_stats(), Some(Some(1))),
+        ("marked not here", some_stats(), Some(None)),
+    ] {
+        let mut v = full();
+        v.search.number = 1;
+        v.search.marked = marked;
+        v.stats = Some(std::sync::Arc::new(stats));
+        out.push((name, v));
+    }
+
+    let mut v = full();
+    v.search.number = 2;
+    v.search.hits.clear();
+    out.push(("nothing found, markable", v));
 
     let mut v = full();
     v.models.clear();
@@ -331,6 +397,33 @@ fn typing_and_pressing_enter_searches() {
 }
 
 #[test]
+fn a_result_can_be_marked_and_statistics_erased_only_after_a_yes() {
+    let mut view = full();
+    view.search.number = 7;
+    let mut w = Window::new(view.clone());
+    let out = w.click("This is it");
+    assert!(
+        matches!(
+            &out[..],
+            [Cmd::Mark {
+                number: 7,
+                chunk: Some(1)
+            }]
+        ),
+        "{out:?}"
+    );
+
+    view.stats = Some(std::sync::Arc::new(Stats::default()));
+    let mut w = Window::new(view);
+    w.st.page = Page::Analytics;
+    w.frame(vec![]);
+    w.frame(vec![]);
+    assert!(w.click("Erase all statistics").is_empty());
+    let out = w.click("Yes, erase");
+    assert!(matches!(&out[..], [Cmd::ForgetStats]), "{out:?}");
+}
+
+#[test]
 fn switching_a_filter_off_searches_again() {
     let mut w = Window::new(full());
     let out = w.click("exact words");
@@ -382,6 +475,7 @@ fn every_written_text_is_in_the_slovak_file() {
         include_str!("documents.rs"),
         include_str!("models.rs"),
         include_str!("settings.rs"),
+        include_str!("stats.rs"),
         include_str!("../../../engine/src/worker.rs"),
     ];
     let calls = [
