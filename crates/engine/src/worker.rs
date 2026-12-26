@@ -12,6 +12,8 @@ pub(crate) enum Msg {
     Changed,
     /// Tokens an answer read and wrote.
     Answered(TokenUse),
+    /// Let go of the models and end.
+    Quit,
 }
 
 /// Passages handed to a model at once: small, so a search never waits long.
@@ -104,8 +106,13 @@ pub(crate) fn start(
     w.publish();
     std::thread::Builder::new()
         .name("rustyrag-engine".into())
-        .spawn(move || w.run(rx))?;
-    Ok(Engine { tx, view })
+        .spawn(move || w.run(rx))
+        .map(|thread| Engine {
+            tx,
+            view,
+            thread: Mutex::new(Some(thread)),
+        })
+        .map_err(Into::into)
 }
 
 impl Worker {
@@ -131,6 +138,12 @@ impl Worker {
                 }
             };
             match msg {
+                Some(Msg::Quit) => {
+                    // stop an answer being written and free its model; the others go with `self`
+                    self.answering.fetch_add(1, Ordering::SeqCst);
+                    *lock(&self.answerer) = None;
+                    return;
+                }
                 Some(m) => self.handle(m),
                 None => self.work(),
             }
@@ -209,6 +222,7 @@ impl Worker {
                 }
             }
             Msg::Changed => {}
+            Msg::Quit => {}
             Msg::Answered(used) => {
                 self.tally(Counter::AnswerRead, used.read);
                 self.tally(Counter::AnswerWritten, used.written);

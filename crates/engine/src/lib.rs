@@ -138,11 +138,28 @@ mod worker;
 pub struct Engine {
     tx: Sender<worker::Msg>,
     view: Arc<Mutex<View>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 impl Engine {
+    /// End the engine and wait until its models are freed. A program must do this before it ends:
+    /// a model still on the graphics chip then makes llama.cpp abort.
+    pub fn stop(&self) {
+        let thread = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(thread) = thread {
+            let _ = self.tx.send(worker::Msg::Quit);
+            let _ = thread.join();
+        }
+    }
+
     /// `wake` is called whenever [`View`] changed.
     pub fn start(
         dir: PathBuf,
