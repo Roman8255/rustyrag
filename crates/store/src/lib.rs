@@ -382,7 +382,7 @@ impl Store {
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|b| b.0);
-        Ok(best.map(|i| parts.swap_remove(i)))
+        Ok(best.and_then(|i| sentence(&parts.swap_remove(i))))
     }
 
     /// The part of a passage closest to the question, with `around` sentences on each side: what a
@@ -555,6 +555,40 @@ pub fn windows(text: &str, limit: usize) -> Vec<String> {
     parts
 }
 
+/// The one line or sentence of a part that is worth showing as an answer. A part may run over a
+/// heading or into the next topic; lines wrapped mid-sentence stay together. The result is a piece
+/// of the input, unchanged, and `None` when there are no words in it to speak of.
+pub fn sentence(part: &str) -> Option<String> {
+    let mut found: Vec<&str> = Vec::new();
+    let mut start = 0;
+    let mut chars = part.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next = chars.peek().map(|n| n.1);
+        let end = i + c.len_utf8();
+        let stop = matches!(c, '.' | '!' | '?') && next == Some('\n');
+        let line = c == '\n'
+            && part[end..]
+                .trim_start()
+                .starts_with(|n: char| !n.is_lowercase());
+        if stop || line {
+            found.push(part[start..end].trim());
+            start = end;
+        }
+    }
+    found.push(part[start..].trim());
+    let words = |s: &str| {
+        s.split_whitespace()
+            .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() > 1)
+            .count()
+    };
+    // a finished sentence says more than a heading or a list entry; the longest of those
+    found
+        .into_iter()
+        .filter(|s| words(s) >= 2)
+        .max_by_key(|s| (s.ends_with(['.', '!', '?']), words(s)))
+        .map(String::from)
+}
+
 /// What is embedded for one passage: every few sentences on their own, so that one sentence among
 /// unrelated ones is still found, and the whole passage, for questions about what it is as a whole.
 /// Only the content counts: no file name and no heading.
@@ -564,4 +598,20 @@ pub fn pieces(text: &str) -> Vec<String> {
         parts.push(text.to_string());
     }
     parts
+}
+
+#[cfg(test)]
+mod sentence_tests {
+    use super::sentence;
+
+    #[test]
+    fn only_the_sentence_is_shown() {
+        let part = "Záznam sa maže po siedmich dňoch.\n\nRaní Gréci 1500\nHlavné mesto";
+        assert_eq!(sentence(part).unwrap(), "Záznam sa maže po siedmich dňoch.");
+        let part = "Stručné dejiny, EPOS, 2024\n\nSkartovanie robí externá firma.";
+        assert_eq!(sentence(part).unwrap(), "Skartovanie robí externá firma.");
+        let wrapped = "Faktúry sa uchovávajú\ndesať rokov.";
+        assert_eq!(sentence(wrapped).unwrap(), wrapped);
+        assert_eq!(sentence(")."), None);
+    }
 }

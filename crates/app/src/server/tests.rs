@@ -29,6 +29,8 @@ fn start(name: &str, password: Option<&str>) -> Running {
         password: password.map(String::from),
         allowed_hosts: vec!["rag.test".into()],
         max_upload: 1000,
+        public: name.starts_with("public"),
+        max_library: name.starts_with("public").then_some(1),
     };
     let models = Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A, FAKE_ANSWER]));
     let (server, app) = open(config, dir.clone(), models).unwrap();
@@ -400,4 +402,21 @@ fn searches_are_marked_counted_and_erased_over_the_web() {
     assert_eq!(s.post("/api/stats/forget", b"").0, 200);
     wait("the erasing", || stats()["searches"] == 0);
     assert_eq!(s.get("/stats.js", &[]).0, 200);
+}
+
+#[test]
+fn a_public_page_keeps_its_models_settings_and_disk() {
+    let r = start("public", None);
+    let ours = [("X-RustyRag", "1")];
+    for path in [
+        "/api/model/download",
+        "/api/model/remove",
+        "/api/model/cancel",
+        "/api/settings",
+        "/api/stats/forget",
+    ] {
+        assert_eq!(r.send("POST", path, &ours, b"{}").0, 403, "{path}");
+    }
+    let (status, _) = r.send("POST", "/api/upload?name=a.txt", &ours, b"hello");
+    assert_eq!(status, 413);
 }

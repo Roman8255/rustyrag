@@ -37,6 +37,11 @@ struct App {
     allowed_hosts: Vec<String>,
     max_upload: u64,
     uploads: upload::Uploads,
+    /// Strangers can reach it: models, settings and counts are not theirs to change.
+    public: bool,
+    /// Uploads stop when the library takes this much disk.
+    max_library: Option<u64>,
+    dir: PathBuf,
 }
 
 struct Config {
@@ -44,6 +49,8 @@ struct Config {
     password: Option<String>,
     allowed_hosts: Vec<String>,
     max_upload: u64,
+    public: bool,
+    max_library: Option<u64>,
 }
 
 impl Config {
@@ -69,7 +76,13 @@ impl Config {
             })?,
             None => DEFAULT_MAX_UPLOAD_MB,
         };
+        let public = env("RUSTYRAG_PUBLIC").is_some_and(|v| v == "1");
+        let max_library = env("RUSTYRAG_MAX_LIBRARY_MB")
+            .and_then(|v| v.parse::<u64>().ok())
+            .map(|mb| mb.saturating_mul(1024 * 1024));
         Ok(Config {
+            public,
+            max_library,
             listen,
             password,
             allowed_hosts,
@@ -129,6 +142,9 @@ fn open(
         allowed_hosts: config.allowed_hosts,
         max_upload: config.max_upload,
         uploads,
+        public: config.public,
+        max_library: config.max_library,
+        dir,
     };
     Ok((server, app))
 }
@@ -258,7 +274,20 @@ fn route(app: &App, request: &mut Request) -> Reply {
             {
                 return Reply::error(403, "Requests from other sites are not allowed.");
             }
+            if app.public
+                && (path.starts_with("/api/model/")
+                    || path == "/api/settings"
+                    || path == "/api/stats/forget")
+            {
+                return Reply::error(403, "This cannot be changed on a public page.");
+            }
             if path == "/api/upload" {
+                if app
+                    .max_library
+                    .is_some_and(|max| library_size(&app.dir) >= max)
+                {
+                    return Reply::error(413, "The library is full.");
+                }
                 return app.uploads.receive(app, query, request);
             }
             let body = match json_body(request) {
@@ -269,6 +298,22 @@ fn route(app: &App, request: &mut Request) -> Reply {
         }
         _ => Reply::error(405, "Not allowed."),
     }
+}
+
+/// Disk taken by the documents and the database. The models are not the visitors' doing.
+fn library_size(dir: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_name() != "models" && e.file_name() != "shader-cache")
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => library_size(&e.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 fn json_body(request: &mut Request) -> Result<Value, Reply> {
