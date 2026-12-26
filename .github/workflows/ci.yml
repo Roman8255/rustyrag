@@ -5,36 +5,113 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
-# Pull requests come from strangers: read-only token, no secrets, GitHub's own runners only.
+# Pull requests come from strangers: read-only token, no secrets, never pull_request_target,
+# GitHub's own runners only.
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the older one. Every other run (main, by hand, a release)
+# has a group of its own and is never cancelled. github.workflow is not used: a caller would set it.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# No model is downloaded: the tests use stand-ins.
+# No model is downloaded: the tests use stand-ins. Only runs on main save build caches.
 jobs:
   test:
     name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
+      - name: Keep line endings as they are in the repository
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      # cmake and libclang build llama.cpp; macOS and Windows runners have them already.
+      - name: Build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake clang libclang-dev libssl-dev pkg-config libxkbcommon-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked --workspace
-      - run: cargo test --locked -p rustyrag --no-default-features
-      - name: Clippy (errors fail, warnings are shown)
+      - name: Server-only build (no window, no llama.cpp)
+        run: cargo test --locked -p rustyrag --no-default-features
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build tools
         run: |
-          cargo clippy --locked --workspace --all-targets
-          cargo clippy --locked -p rustyrag --no-default-features --all-targets
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake clang libclang-dev libssl-dev pkg-config libxkbcommon-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Clippy
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p rustyrag --no-default-features --all-targets -- -D warnings
       - name: Shell scripts
-        if: runner.os == 'Linux'
         run: shellcheck -x --severity=warning -e SC2034 scripts/*.sh
+      - name: Workflows
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: cargo-deny
+        run: |
+          name=cargo-deny-0.22.2-x86_64-unknown-linux-musl
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.2/$name.tar.gz"
+          echo "9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --all-features check advisories licenses sources bans
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+
+  # The one check for branch protection to ask for: it fails when any job above did not succeed.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [test, lint, dependencies, secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
