@@ -7,10 +7,13 @@
 mod answer;
 mod embed;
 mod files;
+#[cfg(feature = "llm")]
+mod llama;
 #[cfg(any(feature = "llm", test))]
 // without `llm` only the tests look at it, and they do not use all of it
 #[cfg_attr(not(feature = "llm"), allow(dead_code))]
 mod prompt;
+#[cfg(not(feature = "llm"))]
 mod rerank;
 #[cfg(test)]
 mod tests;
@@ -58,12 +61,21 @@ impl ModelProvider for LocalModels {
 
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>> {
         let model = self.installed_model(id, ModelKind::Search)?;
+        #[cfg(feature = "llm")]
+        if model.id == "bge-m3" {
+            return llama::load_embedder(model, &self.dir.join(model.id))
+                .with_context(|| format!("loading {id}"));
+        }
         embed::load(model, &self.dir.join(model.id)).with_context(|| format!("loading {id}"))
     }
 
     fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>> {
         let model = self.installed_model(id, ModelKind::Rerank)?;
-        rerank::load(model, &self.dir.join(model.id)).with_context(|| format!("loading {id}"))
+        #[cfg(feature = "llm")]
+        let loaded = llama::load_reranker(model, &self.dir.join(model.id));
+        #[cfg(not(feature = "llm"))]
+        let loaded = rerank::load(model, &self.dir.join(model.id));
+        loaded.with_context(|| format!("loading {id}"))
     }
 
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>> {

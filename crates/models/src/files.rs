@@ -72,6 +72,18 @@ const fn checked(path: &'static str, size: u64, sha256: &'static str) -> File {
 
 pub(crate) static MODELS: &[Model] = &[
     // Apache-2.0 (BAAI/bge-reranker-v2-m3), int8 conversion by onnx-community
+    #[cfg(feature = "llm")]
+    Model {
+        id: "bge-reranker",
+        name: "BGE Reranker v2 M3",
+        kind: ModelKind::Rerank,
+        about: "Reads the best finds once more and puts the right one first. Search takes a few seconds longer.",
+        recommended: true,
+        repo: "gpustack/bge-reranker-v2-m3-GGUF",
+        revision: "3093af03b1a635e67b084b1d8c03c5f5e020fd05",
+        files: &[checked("bge-reranker-v2-m3-Q8_0.gguf", 635_676_416, "a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3")],
+    },
+    #[cfg(not(feature = "llm"))]
     Model {
         id: "bge-reranker",
         name: "BGE Reranker v2 M3",
@@ -123,6 +135,18 @@ pub(crate) static MODELS: &[Model] = &[
         ],
     },
     // MIT (BAAI/bge-m3, int8 export)
+    #[cfg(feature = "llm")]
+    Model {
+        id: "bge-m3",
+        name: "BGE-M3",
+        kind: ModelKind::Search,
+        about: "Another search model that looks at meaning in its own way, worth trying next to the others.",
+        recommended: false,
+        repo: "gpustack/bge-m3-GGUF",
+        revision: "2d48f1737679ad900d5c26c5aad5410e9c70fdca",
+        files: &[checked("bge-m3-Q8_0.gguf", 634_553_760, "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167")],
+    },
+    #[cfg(not(feature = "llm"))]
     Model {
         id: "bge-m3",
         name: "BGE-M3",

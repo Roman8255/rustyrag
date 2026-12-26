@@ -16,7 +16,7 @@ pub use stats::{Counter, SearchRecord};
 /// Raise together with a migration step in [`Store::open`].
 const SCHEMA_VERSION: i64 = 1;
 /// Raised when passages are embedded differently: what an older version made is then done again.
-const VECTORS_VERSION: i64 = 3;
+const VECTORS_VERSION: i64 = 4;
 
 /// How long to wait for another connection that is writing.
 const BUSY: Duration = Duration::from_secs(10);

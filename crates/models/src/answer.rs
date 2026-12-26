@@ -22,7 +22,7 @@ const MAX_ANSWER: usize = 768;
 const BATCH: usize = 512;
 
 /// llama.cpp may be set up only once in a program.
-fn backend() -> anyhow::Result<&'static LlamaBackend> {
+pub(crate) fn backend() -> anyhow::Result<&'static LlamaBackend> {
     static BACKEND: OnceLock<Result<LlamaBackend, String>> = OnceLock::new();
     BACKEND
         .get_or_init(|| {
