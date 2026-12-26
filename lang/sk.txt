@@ -255,3 +255,5 @@ A more careful search reads more passages and takes longer. => Dôkladnejšie h�
 Fast => Rýchlo
 Normal => Bežne
 Careful => Dôkladne
+This is what your documents say => Toto som našiel vo vašich dokumentoch
+Show in the passage => Ukázať v texte

@@ -60,6 +60,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
             nothing_found(ui, &search.query);
             not_here(ui, view, out);
         } else {
+            sentences(ui, view, st);
             answer(ui, view, st, out);
             ui.add_space(6.0);
             ui.label(
@@ -365,6 +366,71 @@ fn nothing_found(ui: &mut egui::Ui, query: &str) {
             );
         });
     });
+}
+
+/// How many sentences are shown as the answer itself.
+const SENTENCES: usize = 3;
+
+/// The answer in the documents' own words: the closest sentences of the best finds, the first one
+/// large. Nothing here is written by a model, so nothing can be made up.
+fn sentences(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
+    let p = pal(ui);
+    let mut seen = std::collections::HashSet::new();
+    let best: Vec<(usize, &Hit)> = view
+        .search
+        .hits
+        .iter()
+        .enumerate()
+        .filter(|(_, h)| !h.focus.is_empty() && seen.insert(h.focus.as_str()))
+        .take(SENTENCES)
+        .collect();
+    if best.is_empty() {
+        return;
+    }
+    widgets::heading(ui, "This is what your documents say");
+    for (place, (i, hit)) in best.into_iter().enumerate() {
+        let first = place == 0;
+        let (fill, border) = if first {
+            (p.blue_soft, p.blue)
+        } else {
+            (p.surface, p.border)
+        };
+        widgets::tinted(ui, fill, border, |ui| {
+            let size = if first { 21.0 } else { 16.0 };
+            ui.add(
+                egui::Label::new(
+                    widgets::raw(hit.focus.replace('\n', " "), size, p.ink)
+                        .line_height(Some(size * 1.45)),
+                )
+                .wrap()
+                .selectable(false),
+            );
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                icons::draw(ui.painter(), Icon::File, r, p.blue);
+                let mut from = short(&hit.doc_name, 40);
+                if let Some(n) = hit.page {
+                    from = format!(
+                        "{from}  ·  {}",
+                        crate::i18n::trf("Page {}", &[&n.to_string()])
+                    );
+                }
+                ui.label(widgets::raw(from, 13.5, p.ink2));
+            });
+        });
+        if ui
+            .add(
+                egui::Label::new(widgets::rt("Show in the passage", 14.0, p.blue))
+                    .sense(egui::Sense::click()),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            st.scroll_to = Some(i);
+        }
+    }
+    ui.add_space(4.0);
 }
 
 fn answer(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
