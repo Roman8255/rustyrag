@@ -1,0 +1,242 @@
+//! The table of models and their files on Hugging Face, and getting them onto disk.
+//!
+//! Each download is pinned to one revision, so sizes and checksums stay true.
+
+use anyhow::Context;
+use rustyrag_core::{ModelInfo, ModelKind};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub(crate) const HUB: &str = "https://huggingface.co";
+
+pub(crate) struct File {
+    /// Path inside the repository; only the last part is used on disk.
+    pub path: &'static str,
+    pub size: u64,
+    /// Published for large files only; small ones are checked by size.
+    pub sha256: Option<&'static str>,
+}
+
+impl File {
+    pub fn name(&self) -> &'static str {
+        self.path.rsplit('/').next().unwrap_or(self.path)
+    }
+}
+
+pub(crate) struct Model {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub kind: ModelKind,
+    pub about: &'static str,
+    pub recommended: bool,
+    pub repo: &'static str,
+    pub revision: &'static str,
+    pub files: &'static [File],
+}
+
+impl Model {
+    pub fn bytes(&self) -> u64 {
+        self.files.iter().map(|f| f.size).sum()
+    }
+
+    pub fn info(&self) -> ModelInfo {
+        ModelInfo {
+            id: self.id,
+            name: self.name,
+            kind: self.kind,
+            size_mb: self.bytes().div_ceil(1_000_000) as u32,
+            about: self.about,
+            recommended: self.recommended,
+        }
+    }
+}
+
+const fn file(path: &'static str, size: u64) -> File {
+    File { path, size, sha256: None }
+}
+
+const fn checked(path: &'static str, size: u64, sha256: &'static str) -> File {
+    File { path, size, sha256: Some(sha256) }
+}
+
+pub(crate) static MODELS: &[Model] = &[
+    // MIT
+    Model {
+        id: "multilingual-e5-small",
+        name: "Multilingual E5 Small",
+        kind: ModelKind::Search,
+        about: "Quick and light search by meaning in Slovak and English, a good first choice.",
+        recommended: true,
+        repo: "intfloat/multilingual-e5-small",
+        revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        files: &[
+            checked("onnx/model.onnx", 470_268_510, "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"),
+            checked("tokenizer.json", 17_082_730, "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"),
+            file("config.json", 655),
+            file("special_tokens_map.json", 167),
+            file("tokenizer_config.json", 443),
+        ],
+    },
+    // MIT
+    Model {
+        id: "multilingual-e5-base",
+        name: "Multilingual E5 Base",
+        kind: ModelKind::Search,
+        about: "Understands meaning better than the light model, but takes more space and prepares files more slowly.",
+        recommended: false,
+        repo: "intfloat/multilingual-e5-base",
+        revision: "d128750597153bb5987e10b1c3493a34e5a4502a",
+        files: &[
+            checked("onnx/model.onnx", 1_110_059_084, "84a4d426f7e87a6bf5bf195f0bae2c4a7d15f675b23ca96f42fab8326d7a77aa"),
+            checked("tokenizer.json", 17_082_660, "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"),
+            file("config.json", 694),
+            file("special_tokens_map.json", 280),
+            file("tokenizer_config.json", 418),
+        ],
+    },
+    // MIT (BAAI/bge-m3, int8 export)
+    Model {
+        id: "bge-m3",
+        name: "BGE-M3",
+        kind: ModelKind::Search,
+        about: "Another search model that looks at meaning in its own way, worth trying next to the others.",
+        recommended: false,
+        repo: "gpahal/bge-m3-onnx-int8",
+        revision: "2b34e84df040034d4b9eabb62383a87c18955822",
+        files: &[
+            checked("model_quantized.onnx", 569_958_496, "16de7ea1146ca427e14938ec3e9abfdcaff0e6ac76434cd693ac35d761250bcb"),
+            checked("tokenizer.json", 17_082_799, "249df0778f236f6ece390de0de746838ef25b9d6954b68c2ee71249e0a9d8fd4"),
+            file("config.json", 679),
+            file("special_tokens_map.json", 964),
+            file("tokenizer_config.json", 1203),
+        ],
+    },
+    // Gemma Terms of Use
+    Model {
+        id: "gemma-3-4b",
+        name: "Gemma 3 4B",
+        kind: ModelKind::Answer,
+        about: "Writes answers in Slovak or English and is the quicker of the two answer models.",
+        recommended: true,
+        repo: "unsloth/gemma-3-4b-it-GGUF",
+        revision: "5a3566e716d80f709ed7b79817eaf7733d2a1fce",
+        files: &[checked(
+            "gemma-3-4b-it-Q4_K_M.gguf",
+            2_489_894_016,
+            "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+        )],
+    },
+    // Apache-2.0
+    Model {
+        id: "qwen3-8b",
+        name: "Qwen3 8B",
+        kind: ModelKind::Answer,
+        about: "A bigger answer model for harder questions that is slower and needs more memory.",
+        recommended: false,
+        repo: "Qwen/Qwen3-8B-GGUF",
+        revision: "7c41481f57cb95916b40956ab2f0b139b296d974",
+        files: &[checked(
+            "Qwen3-8B-Q4_K_M.gguf",
+            5_027_783_488,
+            "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+        )],
+    },
+];
+
+/// The models this build can run.
+pub(crate) fn available() -> impl Iterator<Item = &'static Model> {
+    MODELS.iter().filter(|m| cfg!(feature = "llm") || m.kind == ModelKind::Search)
+}
+
+pub(crate) fn find(id: &str) -> anyhow::Result<&'static Model> {
+    MODELS.iter().find(|m| m.id == id).with_context(|| format!("unknown model: {id}"))
+}
+
+/// Cheap: it only looks at file sizes. Checksums are verified while downloading.
+pub(crate) fn installed(model: &Model, dir: &Path) -> bool {
+    let folder = dir.join(model.id);
+    model.files.iter().all(|f| fs::metadata(folder.join(f.name())).is_ok_and(|m| m.is_file() && m.len() == f.size))
+}
+
+fn part_folder(model: &Model, dir: &Path) -> PathBuf {
+    dir.join(format!("{}.part", model.id))
+}
+
+fn remove_folder(path: &Path) -> anyhow::Result<()> {
+    match fs::remove_dir_all(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).with_context(|| format!("removing {}", path.display())),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn remove(model: &Model, dir: &Path) -> anyhow::Result<()> {
+    remove_folder(&dir.join(model.id))?;
+    remove_folder(&part_folder(model, dir))
+}
+
+/// Fetches all files into `<id>.part`, checks them, then renames the folder to `<id>`.
+pub(crate) fn download(
+    model: &Model,
+    base: &str,
+    dir: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> anyhow::Result<()> {
+    if installed(model, dir) {
+        return Ok(());
+    }
+    let part = part_folder(model, dir);
+    remove_folder(&part)?;
+    fs::create_dir_all(&part)?;
+    let result = fetch_all(model, base, &part, progress).and_then(|()| {
+        let folder = dir.join(model.id);
+        remove_folder(&folder)?;
+        fs::rename(&part, &folder).context("could not put the model in place")
+    });
+    if result.is_err() {
+        let _ = remove_folder(&part);
+    }
+    result
+}
+
+fn fetch_all(model: &Model, base: &str, part: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> anyhow::Result<()> {
+    // no overall or body timeout: a big model on a slow line takes hours
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .build()
+        .into();
+    let total = model.bytes();
+    let mut done = 0u64;
+    let mut buffer = vec![0u8; 64 * 1024];
+    anyhow::ensure!(progress(done, total), "cancelled");
+    for f in model.files {
+        let url = format!("{base}/{}/resolve/{}/{}", model.repo, model.revision, f.path);
+        let mut response = agent.get(&url).call().with_context(|| format!("could not get {}", f.name()))?;
+        let mut body = response.body_mut().as_reader();
+        let mut out = fs::File::create(part.join(f.name()))?;
+        let mut hash = Sha256::new();
+        let mut size = 0u64;
+        loop {
+            let n = body.read(&mut buffer).with_context(|| format!("the download of {} broke off", f.name()))?;
+            if n == 0 {
+                break;
+            }
+            size += n as u64;
+            anyhow::ensure!(size <= f.size, "{} is larger than expected", f.name());
+            out.write_all(&buffer[..n])?;
+            hash.update(&buffer[..n]);
+            done += n as u64;
+            anyhow::ensure!(progress(done, total), "cancelled");
+        }
+        anyhow::ensure!(size == f.size, "{} is incomplete: {size} of {} bytes", f.name(), f.size);
+        if let Some(expected) = f.sha256 {
+            let actual: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            anyhow::ensure!(actual == expected, "{} is damaged (checksum differs)", f.name());
+        }
+        out.sync_all()?;
+    }
+    Ok(())
+}
