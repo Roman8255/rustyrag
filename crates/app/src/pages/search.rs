@@ -36,8 +36,22 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     if search.searching {
         ui.horizontal(|ui| {
             ui.spinner();
-            widgets::text(ui, "Searching…");
+            match &search.step {
+                Some(s) => {
+                    let what = crate::i18n::tr(s.label);
+                    let line = if s.detail.is_empty() {
+                        what
+                    } else {
+                        format!("{what}: {}", s.detail)
+                    };
+                    ui.label(widgets::raw(line, 15.0, pal(ui).ink));
+                }
+                None => widgets::text(ui, "Searching…"),
+            }
         });
+        if let Some(s) = &search.step {
+            widgets::progress(ui, s.fraction);
+        }
     } else if search.query.is_empty() {
         start(ui, view, st, out);
     } else {

@@ -172,3 +172,7 @@ Now: {} => Teraz: {}
 Next: {} => Potom: {}
 A changed file was read again. => Zmenený súbor som prečítal znova.
 A changed file could not be read, so the earlier version is kept. => Zmenený súbor sa nedal prečítať, preto ostáva predošlá verzia.
+Starting the model => Spúšťam model
+Turning your question into numbers (embedding) => Prevádzam otázku na čísla (embedding)
+Searching the library => Hľadám v databáze
+Reading the best finds again => Ešte raz čítam najlepšie nálezy

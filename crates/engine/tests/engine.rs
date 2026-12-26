@@ -194,3 +194,49 @@ fn a_changed_file_is_read_again_and_its_old_passages_go() {
     assert_eq!(search("riaditeľky"), 1);
     let _ = std::fs::remove_dir_all(tmp);
 }
+
+#[test]
+fn a_search_says_what_it_is_doing() {
+    let tmp = std::env::temp_dir().join(format!("rustyrag-steps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let files = tmp.join("in");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("a.txt"), "papier a toner").unwrap();
+    std::fs::write(files.join("b.txt"), "papier a zošity").unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let engine: Arc<std::sync::OnceLock<Arc<Engine>>> = Arc::default();
+    let (s, en) = (seen.clone(), engine.clone());
+    let wake = Arc::new(move || {
+        if let Some(step) = en.get().and_then(|e| e.view().search.step) {
+            s.lock().unwrap().push((step.label, step.fraction));
+        }
+    });
+    let models = Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A, FAKE_RERANK]));
+    let e = Arc::new(Engine::start(tmp.join("data"), models, wake).unwrap());
+    let _ = engine.set(e.clone());
+    e.send(Cmd::Add(vec![files]));
+    wait(&e, "reading", |v| v.documents.len() == 2 && !v.busy);
+    e.send(Cmd::Search {
+        query: "papier".into(),
+        models: vec![FAKE_EMBED_A.into()],
+        words: true,
+    });
+    wait(&e, "search", |v| {
+        !v.search.searching && !v.search.hits.is_empty()
+    });
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.iter().any(|x| x.0 == "Searching the library"),
+        "{seen:?}"
+    );
+    assert!(
+        seen.iter().any(|x| x.0 == "Reading the best finds again"),
+        "{seen:?}"
+    );
+    assert!(
+        seen.windows(2).all(|w| w[0].1 <= w[1].1) && seen.iter().all(|x| x.1 <= 1.0),
+        "{seen:?}"
+    );
+    assert!(e.view().search.step.is_none());
+    let _ = std::fs::remove_dir_all(tmp);
+}

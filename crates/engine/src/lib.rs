@@ -67,12 +67,25 @@ pub struct Answer {
 pub struct SearchState {
     pub query: String,
     pub searching: bool,
+    /// What the search is doing right now.
+    pub step: Option<Step>,
     pub hits: Vec<Hit>,
     /// Model ids (and `words`) that took part.
     pub used: Vec<String>,
     /// Chosen models that have not indexed everything yet.
     pub partial: Vec<String>,
     pub answer: Option<Answer>,
+}
+
+/// One step of a running search.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Step {
+    /// English translation key.
+    pub label: &'static str,
+    /// The model at work, or how many passages of how many.
+    pub detail: String,
+    /// 0 to 1 over the whole search.
+    pub fraction: f32,
 }
 
 #[derive(Clone, Debug, Default)]

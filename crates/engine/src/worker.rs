@@ -10,6 +10,9 @@ pub(crate) enum Msg {
 /// Passages handed to a model at once: small, so a search never waits long.
 const BATCH: usize = 16;
 
+/// Passages the sorting model reads between two looks at the progress bar.
+const SORT_STEP: usize = 8;
+
 /// How often the added files are looked at for changes.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
 
@@ -565,7 +568,34 @@ impl Worker {
         (self.wake)();
         let (mut vectors, mut used, mut partial) = (Vec::new(), Vec::new(), Vec::new());
         let provider = self.models.clone();
-        for id in models.into_iter().filter(|m| provider.installed(m)) {
+        let chosen: Vec<String> = models
+            .into_iter()
+            .filter(|m| provider.installed(m))
+            .collect();
+        let sorter = self.sorter().filter(|_| finished);
+        // the question for each model, then the library, then sorting, which takes most of the time
+        let parts = chosen.len() as f32 + 1.0 + if sorter.is_some() { 4.0 } else { 0.0 };
+        for (i, id) in chosen.into_iter().enumerate() {
+            let name = provider
+                .catalog()
+                .into_iter()
+                .find(|m| m.id == id)
+                .map_or_else(String::new, |m| m.name.to_string());
+            if !self.embedders.contains_key(&id)
+                && self
+                    .store
+                    .query_vector(&id, &query)
+                    .ok()
+                    .flatten()
+                    .is_none()
+            {
+                self.step("Starting the model", name.clone(), i as f32 / parts);
+            }
+            self.step(
+                "Turning your question into numbers (embedding)",
+                name,
+                (i as f32 + 0.5) / parts,
+            );
             match self.query_vector(&id, &query) {
                 Ok(v) => {
                     if self.store.coverage(&id).is_ok_and(|(a, b)| a < b) {
@@ -584,8 +614,11 @@ impl Worker {
         if words {
             used.push(WORDS.into());
         }
-        // sorting takes seconds: not for every pause in typing
-        let sorter = self.sorter().filter(|_| finished);
+        self.step(
+            "Searching the library",
+            String::new(),
+            (parts - if sorter.is_some() { 5.0 } else { 1.0 }) / parts,
+        );
         let wanted = self.settings.results;
         // the sorting model picks from a wider field than what is shown
         let field = if sorter.is_some() {
@@ -603,7 +636,7 @@ impl Worker {
         });
         let mut hits = hits;
         if let Some(id) = sorter {
-            if let Err(e) = self.sort(&id, &query, &mut hits) {
+            if let Err(e) = self.sort(&id, &query, &mut hits, (parts - 4.0) / parts) {
                 // the merged order still stands
                 eprintln!("could not sort the results: {e}");
                 self.reranker = None;
@@ -614,11 +647,22 @@ impl Worker {
         lock(&self.view).search = SearchState {
             query,
             searching: false,
+            step: None,
             hits,
             used,
             partial,
             answer: None,
         };
+    }
+
+    /// Say what the running search is doing.
+    fn step(&self, label: &'static str, detail: String, fraction: f32) {
+        lock(&self.view).search.step = Some(Step {
+            label,
+            detail,
+            fraction,
+        });
+        (self.wake)();
     }
 
     fn query_vector(&mut self, model: &str, query: &str) -> anyhow::Result<Vec<f32>> {
@@ -648,23 +692,40 @@ impl Worker {
             .map(|m| m.id.to_string())
     }
 
-    fn sort(&mut self, id: &str, question: &str, hits: &mut Vec<Hit>) -> anyhow::Result<()> {
+    fn sort(
+        &mut self,
+        id: &str,
+        question: &str,
+        hits: &mut Vec<Hit>,
+        from: f32,
+    ) -> anyhow::Result<()> {
         if hits.len() < 2 {
             return Ok(());
         }
         if self.reranker.as_ref().is_none_or(|(have, _)| have != id) {
+            self.step("Starting the model", String::new(), from);
             self.reranker = Some((id.into(), self.models.load_reranker(id)?));
         }
-        let Some((_, model)) = self.reranker.as_mut() else {
-            return Ok(());
-        };
         let texts: Vec<String> = hits
             .iter()
             .map(|h| {
                 rustyrag_store::titled(&self.store.opening(h.doc_id).unwrap_or_default(), &h.text)
             })
             .collect();
-        let scores = model.scores(question, &texts)?;
+        // a few at a time, so the person sees it move
+        let mut scores = Vec::with_capacity(texts.len());
+        for part in texts.chunks(SORT_STEP) {
+            let detail = format!("{} / {}", scores.len() + part.len(), texts.len());
+            self.step(
+                "Reading the best finds again",
+                detail,
+                from + (1.0 - from) * scores.len() as f32 / texts.len() as f32,
+            );
+            let Some((_, model)) = self.reranker.as_mut() else {
+                return Ok(());
+            };
+            scores.extend(model.scores(question, part)?);
+        }
         anyhow::ensure!(
             scores.len() == hits.len(),
             "the model scored {} of {} passages",
