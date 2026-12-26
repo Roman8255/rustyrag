@@ -1,0 +1,6 @@
+# English text => Slovak. The English text in the code is the key.
+Search => Hľadať
+Documents => Dokumenty
+Models => Modely
+Settings => Nastavenia
+Everything stays on this computer. => Všetko ostáva v tomto počítači.
