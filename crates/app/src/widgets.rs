@@ -1,14 +1,15 @@
 //! Reusable building blocks that give every page the same look.
+//! Sizes are generous on purpose: easy to read and easy to hit.
 use crate::icons::{self, Icon};
 use crate::theme::pal;
-use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Frame, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui};
 
-pub fn rt(s: impl Into<String>, size: f32, color: Color32) -> RichText {
-    RichText::new(crate::i18n::tr(&s.into())).size(size).color(color)
+/// A translated text. The argument is the English sentence.
+pub fn rt(s: &str, size: f32, color: Color32) -> RichText {
+    RichText::new(crate::i18n::tr(s)).size(size).color(color)
 }
 
-/// Text from outside (names of devices and containers, router answers): shown as it is.
-/// `rt` would translate a device that happens to be called "Console".
+/// Text from outside (file names, passages, errors) or already translated: shown as it is.
 pub fn raw(s: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(s).size(size).color(color)
 }
@@ -20,49 +21,48 @@ pub fn focus_ring(ui: &Ui, rect: Rect, radius: f32, resp: &Response) {
     }
 }
 
-pub fn text_width(ui: &Ui, s: &str, size: f32) -> f32 {
-    ui.painter().layout_no_wrap(s.into(), FontId::proportional(size), Color32::WHITE).size().x
-}
-
-/// The text, cut with `…` when it is wider than `max`.
-pub fn fit(ui: &Ui, s: &str, size: f32, max: f32) -> String {
-    if text_width(ui, s, size) <= max {
-        return s.into();
-    }
-    let mut cut: Vec<char> = s.chars().collect();
-    while cut.len() > 1 {
-        cut.pop();
-        let short = format!("{}…", cut.iter().collect::<String>().trim_end());
-        if text_width(ui, &short, size) <= max {
-            return short;
-        }
-    }
-    "…".into()
-}
-
+/// The big heading of a page.
 pub fn title(ui: &mut Ui, s: &str) {
     let p = pal(ui);
-    ui.label(rt(s, 15.0, p.ink).strong());
+    ui.label(rt(s, 24.0, p.ink).strong());
+}
+
+/// Heading inside a card.
+pub fn heading(ui: &mut Ui, s: &str) {
+    let p = pal(ui);
+    ui.label(rt(s, 16.5, p.ink).strong());
+}
+
+pub fn text(ui: &mut Ui, s: &str) {
+    let p = pal(ui);
+    ui.label(rt(s, 14.5, p.ink));
 }
 
 pub fn muted(ui: &mut Ui, s: &str) {
     let p = pal(ui);
-    ui.label(rt(s, 12.0, p.ink3));
+    ui.label(rt(s, 13.5, p.ink2));
 }
 
-pub fn hline(ui: &mut Ui) {
-    let p = pal(ui);
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(r, 0.0, p.hairline);
+/// A line where text sits level with the buttons or chips beside it.
+pub fn row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 38.0;
+        ui.horizontal_wrapped(add);
+    });
 }
 
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let p = pal(ui);
+    tinted(ui, p.surface, p.border, add)
+}
+
+/// A card with its own colours, for a note that should stand out.
+pub fn tinted<R>(ui: &mut Ui, fill: Color32, border: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
-        .fill(p.surface)
-        .stroke(Stroke::new(1.0, p.border))
+        .fill(fill)
+        .stroke(Stroke::new(1.0, border))
         .corner_radius(CornerRadius::same(14))
-        .inner_margin(Margin::same(16))
+        .inner_margin(Margin::symmetric(18, 16))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui)
@@ -70,76 +70,139 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
-/// Label on the left, value on the right.
-pub fn kv(ui: &mut Ui, label: &str, value: RichText) {
-    let p = pal(ui);
-    ui.horizontal(|ui| {
-        ui.set_min_height(24.0);
-        ui.label(rt(label, 13.0, p.ink2));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add(egui::Label::new(value).truncate());
-        });
-    });
-}
-
-pub fn val(ui: &Ui, s: impl Into<String>) -> RichText {
-    rt(s, 13.0, pal(ui).ink)
-}
-
-/// Like `val`, for a value that comes from outside.
-pub fn raw_val(ui: &Ui, s: impl Into<String>) -> RichText {
-    raw(s, 13.0, pal(ui).ink)
-}
-
-pub fn link(ui: &mut Ui, s: &str) -> Response {
-    let p = pal(ui);
-    let r = ui.add(egui::Label::new(rt(s, 13.0, p.blue)).sense(Sense::click()));
-    r.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 pub fn badge(ui: &mut Ui, s: &str, fg: Color32, bg: Color32) {
-    Frame::new().fill(bg).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(8, 2)).show(ui, |ui| {
-        ui.label(rt(s, 11.5, fg).strong());
+    Frame::new().fill(bg).corner_radius(CornerRadius::same(11)).inner_margin(Margin::symmetric(10, 3)).show(ui, |ui| {
+        ui.label(raw(s, 12.5, fg).strong());
     });
 }
 
-pub fn dot(ui: &mut Ui, color: Color32) {
-    let (r, _) = ui.allocate_exact_size(vec2(8.0, 14.0), Sense::hover());
-    ui.painter().circle_filled(r.center(), 3.5, color);
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Primary,
+    Secondary,
+    /// Removes something.
+    Danger,
 }
 
-pub fn button(ui: &mut Ui, s: &str, primary: bool) -> Response {
+/// A button with a translated label.
+pub fn button(ui: &mut Ui, s: &str, kind: Kind) -> Response {
+    let label = crate::i18n::tr(s);
+    button_raw(ui, &label, kind)
+}
+
+pub fn button_raw(ui: &mut Ui, label: &str, kind: Kind) -> Response {
     let p = pal(ui);
-    let (fg, bg, stroke) = if primary { (Color32::WHITE, p.blue, Stroke::NONE) } else { (p.ink, p.surface, Stroke::new(1.0, p.border)) };
-    let btn = egui::Button::new(rt(s, 13.0, fg).strong()).fill(bg).stroke(stroke).corner_radius(CornerRadius::same(9)).min_size(vec2(0.0, 32.0));
+    let (fg, bg, stroke) = match kind {
+        Kind::Primary => (Color32::WHITE, p.blue, Stroke::NONE),
+        Kind::Secondary => (p.ink, p.surface, Stroke::new(1.0, p.border)),
+        Kind::Danger => (p.bad, p.surface, Stroke::new(1.0, p.border)),
+    };
+    let btn = egui::Button::new(raw(label, 14.5, fg).strong()).fill(bg).stroke(stroke).corner_radius(CornerRadius::same(10)).min_size(vec2(0.0, 38.0));
     let r = ui.add(btn);
-    focus_ring(ui, r.rect, 9.0, &r);
+    focus_ring(ui, r.rect, 10.0, &r);
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Inset segmented control. Returns true when the selection changed.
-pub fn seg(ui: &mut Ui, sel: &mut usize, labels: &[&str], full: bool) -> bool {
+/// A button with a painted icon before its translated label.
+pub fn icon_button(ui: &mut Ui, icon: Icon, s: &str, kind: Kind) -> Response {
     let p = pal(ui);
-    let font = FontId::proportional(13.0);
-    let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(crate::i18n::tr(l), font.clone(), p.ink).size().x + 28.0).collect();
-    let total = if full { ui.available_width() } else { widths.iter().sum::<f32>() + 6.0 };
-    let (rect, _) = ui.allocate_exact_size(vec2(total, 34.0), Sense::hover());
-    ui.painter().rect_filled(rect, 10.0, p.track);
-    let inner = rect.shrink(3.0);
-    let n = labels.len() as f32;
+    let label = crate::i18n::tr(s);
+    let galley = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(14.5), p.ink);
+    let (r, resp) = ui.allocate_exact_size(vec2(galley.size().x + 56.0, 40.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let (fg, bg) = match kind {
+        Kind::Primary => (Color32::WHITE, p.blue),
+        Kind::Secondary => (p.ink, p.surface),
+        Kind::Danger => (p.bad, p.surface),
+    };
+    let bg = if resp.hovered() && kind != Kind::Primary { p.hover } else { bg };
+    ui.painter().rect_filled(r, 10.0, bg);
+    if kind != Kind::Primary {
+        ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0, p.border), StrokeKind::Inside);
+    }
+    icons::draw(ui.painter(), icon, Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(18.0, 18.0)), fg);
+    ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.5), fg);
+    focus_ring(ui, r, 10.0, &resp);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A square with an icon only; `tip` says what it does.
+pub fn close_button(ui: &mut Ui, tip: &str) -> Response {
+    let p = pal(ui);
+    let tip = crate::i18n::tr(tip);
+    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 9.0, p.hover);
+    }
+    icons::draw(ui.painter(), Icon::Close, r.shrink(8.0), p.ink2);
+    focus_ring(ui, r.shrink(1.0), 9.0, &resp);
+    resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A filter that is on or off, with a tick when on. `label` is shown as it is.
+pub fn chip(ui: &mut Ui, label: &str, on: bool) -> Response {
+    let p = pal(ui);
+    let font = FontId::proportional(14.0);
+    let w = ui.painter().layout_no_wrap(label.into(), font.clone(), p.ink).size().x;
+    let (r, resp) = ui.allocate_exact_size(vec2(w + 46.0, 34.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    let bg = if on { p.blue_soft } else if resp.hovered() { p.hover } else { p.surface };
+    ui.painter().rect_filled(r, 17.0, bg);
+    ui.painter().rect_stroke(r, 17.0, Stroke::new(1.0, if on { p.blue } else { p.border }), StrokeKind::Inside);
+    let mark = Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(16.0, 16.0));
+    if on {
+        icons::draw(ui.painter(), Icon::Check, mark, p.blue);
+    } else {
+        ui.painter().circle_stroke(mark.center(), 6.0, Stroke::new(1.5, p.ink3));
+    }
+    ui.painter().text(pos2(r.left() + 33.0, r.center().y), Align2::LEFT_CENTER, label, font, if on { p.blue } else { p.ink2 });
+    focus_ring(ui, r, 17.0, &resp);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// An on/off switch with its translated label. Returns true when clicked.
+pub fn switch(ui: &mut Ui, on: bool, s: &str) -> bool {
+    let label = crate::i18n::tr(s);
+    switch_raw(ui, on, &label)
+}
+
+/// A switch whose label is shown as it is (a name).
+pub fn switch_raw(ui: &mut Ui, on: bool, label: &str) -> bool {
+    let p = pal(ui);
+    let font = FontId::proportional(14.5);
+    let w = ui.painter().layout_no_wrap(label.into(), font.clone(), p.ink).size().x;
+    let (r, resp) = ui.allocate_exact_size(vec2(w + 56.0, 34.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    let track = Rect::from_min_size(pos2(r.left() + 2.0, r.center().y - 12.0), vec2(44.0, 24.0));
+    ui.painter().rect_filled(track, 12.0, if on { p.blue } else { p.ink3 });
+    let x = if on { track.right() - 12.0 } else { track.left() + 12.0 };
+    ui.painter().circle_filled(pos2(x, track.center().y), 9.0, Color32::WHITE);
+    ui.painter().text(pos2(track.right() + 10.0, r.center().y), Align2::LEFT_CENTER, label, font, p.ink);
+    focus_ring(ui, r, 8.0, &resp);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Inset segmented control; labels are shown as they are. Returns true when the selection changed.
+pub fn seg(ui: &mut Ui, id: &str, sel: &mut usize, labels: &[String]) -> bool {
+    let p = pal(ui);
+    let font = FontId::proportional(14.5);
+    let widths: Vec<f32> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), font.clone(), p.ink).size().x + 40.0).collect();
+    let (rect, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 8.0, 42.0), Sense::hover());
+    ui.painter().rect_filled(rect, 11.0, p.track);
+    let inner = rect.shrink(4.0);
     let mut changed = false;
     let mut x = inner.left();
-    for (i, l) in labels.iter().enumerate() {
-        let w = if full { inner.width() / n } else { widths[i] };
+    for (i, (l, w)) in labels.iter().zip(widths).enumerate() {
         let r = Rect::from_min_size(pos2(x, inner.top()), vec2(w, inner.height()));
         x += w;
-        let resp = ui.interact(r, ui.scope_id().with(("seg", i, l)), Sense::click());
+        let resp = ui.interact(r, ui.scope_id().with((id, i)), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, *sel == i, l));
         if *sel == i {
-            ui.painter().rect_filled(r, 8.0, p.surface);
-            ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, p.hairline), StrokeKind::Inside);
+            ui.painter().rect_filled(r, 8.0, p.blue_soft);
+            ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, p.blue), StrokeKind::Inside);
         }
-        let col = if *sel == i { p.ink } else { p.ink2 };
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, crate::i18n::tr(l), font.clone(), col);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, l, font.clone(), if *sel == i { p.blue } else { p.ink2 });
         focus_ring(ui, r, 8.0, &resp);
         if resp.clicked() && *sel != i {
             *sel = i;
@@ -150,43 +213,18 @@ pub fn seg(ui: &mut Ui, sel: &mut usize, labels: &[&str], full: bool) -> bool {
     changed
 }
 
-/// Text tabs with an underline on the selected one.
-pub fn tabs(ui: &mut Ui, sel: &mut usize, labels: &[&str]) {
+pub fn progress(ui: &mut Ui, frac: f32) {
     let p = pal(ui);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 22.0;
-        for (i, l) in labels.iter().enumerate() {
-            let on = *sel == i;
-            let r = ui.add(egui::Label::new(rt(*l, 13.5, if on { p.blue } else { p.ink2 })).sense(Sense::click()));
-            if on {
-                let y = r.rect.bottom() + 6.0;
-                ui.painter().line_segment([pos2(r.rect.left(), y), pos2(r.rect.right(), y)], Stroke::new(2.0, p.blue));
-            }
-            if r.clicked() {
-                *sel = i;
-            }
-            r.on_hover_cursor(egui::CursorIcon::PointingHand);
-        }
-    });
-}
-
-pub fn icon_button(ui: &mut Ui, icon: Icon, active: bool, tip: &str) -> Response {
-    let p = pal(ui);
-    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
-    if resp.hovered() || active {
-        ui.painter().rect_filled(r, 9.0, if active { p.selected } else { p.hover });
-    }
-    icons::draw(ui.painter(), icon, r.shrink(6.0), if active { p.blue } else { p.ink2 });
-    focus_ring(ui, r.shrink(1.0), 9.0, &resp);
-    resp.on_hover_text(crate::i18n::tr(tip)).on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-pub fn progress(ui: &mut Ui, frac: f32, color: Color32, height: f32) {
-    let p = pal(ui);
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    ui.painter().rect_filled(r, height / 2.0, p.track);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
+    ui.painter().rect_filled(r, 4.0, p.track);
     let mut f = r;
-    f.set_width((r.width() * frac.clamp(0.0, 1.0)).max(height));
-    ui.painter().rect_filled(f, height / 2.0, color);
+    f.set_width((r.width() * frac.clamp(0.0, 1.0)).max(8.0));
+    ui.painter().rect_filled(f, 4.0, p.blue);
 }
 
+/// A round icon on a soft disc: the picture of an empty page or a note.
+pub fn disc(ui: &mut Ui, icon: Icon, size: f32, fg: Color32, bg: Color32) {
+    let (r, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    ui.painter().circle_filled(r.center(), size / 2.0, bg);
+    icons::draw(ui.painter(), icon, r.shrink(size * 0.27), fg);
+}

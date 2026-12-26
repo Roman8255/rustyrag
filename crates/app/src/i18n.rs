@@ -61,8 +61,22 @@ pub fn current() -> usize {
 
 fn lookup(key: &str) -> Option<&'static str> {
     let i = current();
-    tables()[i].get(key).copied()
+    let found = tables()[i].get(key).copied();
+    #[cfg(test)]
+    if found.is_none() && LANGS[i].code != "en" {
+        MISSING.with(|m| m.borrow_mut().insert(key.into()));
+    }
+    found
 }
+
+/// Every text this thread asked for and did not find, for the tests.
+#[cfg(test)]
+pub fn missing() -> std::collections::BTreeSet<String> {
+    MISSING.with(|m| m.take())
+}
+
+#[cfg(test)]
+thread_local!(static MISSING: std::cell::RefCell<std::collections::BTreeSet<String>> = Default::default());
 
 /// Translate a fixed text. Unknown text comes back unchanged.
 pub fn tr(key: &str) -> String {

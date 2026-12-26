@@ -14,7 +14,6 @@ pub struct Pal {
     pub ink: Color32,
     pub ink2: Color32,
     pub ink3: Color32,
-    pub offline: Color32,
     pub blue: Color32,
     pub blue_soft: Color32,
     pub ok: Color32,
@@ -23,8 +22,6 @@ pub struct Pal {
     pub warn_soft: Color32,
     pub bad: Color32,
     pub bad_soft: Color32,
-    pub up: Color32,
-    pub down: Color32,
 }
 
 const fn c(r: u8, g: u8, b: u8) -> Color32 {
@@ -44,7 +41,6 @@ pub static LIGHT: Pal = Pal {
     ink: c(0x14, 0x16, 0x1a),
     ink2: c(0x4e, 0x56, 0x65),
     ink3: c(0x6b, 0x73, 0x82),
-    offline: c(0x8c, 0x94, 0xa3),
     blue: c(0x00, 0x6f, 0xff),
     blue_soft: c(0xe6, 0xf0, 0xff),
     ok: c(0x16, 0xa3, 0x4a),
@@ -53,8 +49,6 @@ pub static LIGHT: Pal = Pal {
     warn_soft: c(0xfc, 0xf0, 0xe0),
     bad: c(0xdc, 0x26, 0x26),
     bad_soft: c(0xfc, 0xe8, 0xe8),
-    up: c(0x00, 0x6f, 0xff),
-    down: c(0x16, 0xa3, 0x4a),
 };
 
 pub static DARK: Pal = Pal {
@@ -70,7 +64,6 @@ pub static DARK: Pal = Pal {
     ink: c(0xf2, 0xf3, 0xf5),
     ink2: c(0x98, 0x9e, 0xa8),
     ink3: c(0x76, 0x7c, 0x87),
-    offline: c(0x5a, 0x61, 0x70),
     blue: c(0x3b, 0x8b, 0xff),
     blue_soft: c(0x1a, 0x2a, 0x45),
     ok: c(0x22, 0xc5, 0x5e),
@@ -79,8 +72,6 @@ pub static DARK: Pal = Pal {
     warn_soft: c(0x33, 0x28, 0x14),
     bad: c(0xef, 0x44, 0x44),
     bad_soft: c(0x38, 0x1c, 0x1e),
-    up: c(0x3b, 0x8b, 0xff),
-    down: c(0x22, 0xc5, 0x5e),
 };
 
 pub fn pal_for(dark: bool) -> &'static Pal {
@@ -95,19 +86,17 @@ pub fn pal(ui: &egui::Ui) -> &'static Pal {
     pal_for(ui.visuals().dark_mode)
 }
 
-/// Light or dark, whatever the system says.
-pub fn apply(ctx: &egui::Context, dark: bool) {
-    apply_choice(ctx, if dark { 2 } else { 1 });
-}
-
-/// `choice` as in `State::theme_pref`: 0 follows the system (also when it changes later), 1 light, 2 dark.
+/// `choice` as in `Settings::theme`: 0 follows the system (also when it changes later), 1 light, 2 dark.
 pub fn apply_choice(ctx: &egui::Context, choice: usize) {
     for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
         ctx.set_visuals_of(theme, visuals(dark));
     }
     ctx.all_styles_mut(|s| {
-        s.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        s.spacing.button_padding = egui::vec2(12.0, 6.0);
+        s.spacing.item_spacing = egui::vec2(10.0, 8.0);
+        s.spacing.button_padding = egui::vec2(16.0, 8.0);
+        s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
+        s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.5));
+        s.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(13.0));
         s.spacing.scroll = egui::style::ScrollStyle::floating();
     });
     // some Linux desktops do not tell their theme

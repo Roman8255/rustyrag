@@ -1,6 +1,164 @@
 # English text => Slovak. The English text in the code is the key.
+# The decimal mark used in sizes.
+. => ,
+
+# Navigation and window
 Search => Hľadať
 Documents => Dokumenty
 Models => Modely
 Settings => Nastavenia
 Everything stays on this computer. => Všetko ostáva v tomto počítači.
+Downloading a model… => Sťahuje sa model…
+Preparing documents: {} => Pripravujú sa dokumenty: {}
+Working… => Pracujem…
+Close => Zavrieť
+Clear => Vymazať
+Let go to add the files => Pustite a súbory sa pridajú
+
+# Adding files
+Choose files => Vybrať súbory
+Choose folder => Vybrať priečinok
+Drag your files or a folder here => Sem potiahnite súbory alebo priečinok
+Drag files anywhere into this window, or choose them: => Súbory potiahnite kamkoľvek do tohto okna, alebo ich vyberte:
+Search your documents => Hľadať v dokumentoch
+Search by words works. Search by meaning is not ready for this file. => Hľadanie podľa slov funguje. Hľadanie podľa významu pre tento súbor nie je pripravené.
+Your documents are ready now. => Vaše dokumenty sú už pripravené.
+Search again => Hľadať znova
+Find what you need => Nájdite, čo treba
+PDF, Word, Excel and text files. Your originals stay where they are. => Súbory PDF, Word, Excel a textové súbory. Originály ostanú tam, kde sú.
+
+# Search page
+Welcome! Let's add your documents. => Vitajte! Začnime pridaním dokumentov.
+Then you can search them and ask questions about them. => Potom v nich môžete hľadať a pýtať sa na ne.
+Add your documents => Pridajte dokumenty
+Drop them into this window or choose them with a button. => Potiahnite ich do tohto okna alebo ich vyberte tlačidlom.
+Wait a moment => Chvíľu počkajte
+The computer reads them. You see the progress on the Documents page. => Počítač si ich prečíta. Priebeh vidíte na stránke Dokumenty.
+Type a word or a whole question and press Enter. => Napíšte slovo alebo celú otázku a stlačte Enter.
+Everything stays on this computer. Nothing is sent anywhere. => Všetko ostáva v tomto počítači. Nič sa nikam neposiela.
+What are you looking for? => Čo hľadáte?
+For example: invoice for paper, or When is the rent due? => Napríklad: faktúra za papier, alebo Kedy sa platí nájom?
+Search by: => Hľadať podľa:
+exact words => presných slov
+meaning: {} => významu: {}
+Finds the words you typed, also without accents. => Nájde slová, ktoré ste napísali, aj bez diakritiky.
+Finds passages that say the same thing in other words. => Nájde úryvky, ktoré hovoria to isté inými slovami.
+Still reading your documents ({} left). Results may be incomplete for a moment. => Dokumenty sa ešte čítajú (zostáva: {}). Výsledky môžu byť chvíľu neúplné.
+Searching… => Hľadám…
+{} has not gone through all documents yet, so some results may be missing. => Model {} ešte neprešiel všetky dokumenty, preto môžu niektoré výsledky chýbať.
+Found passages: {} => Nájdené úryvky: {}
+Search by words already works => Hľadanie podľa slov už funguje
+To also find passages that say the same thing in other words, add search by meaning. It runs on this computer. => Ak chcete nájsť aj úryvky, ktoré hovoria to isté inými slovami, pridajte hľadanie podľa významu. Beží v tomto počítači.
+Tips => Rady
+Type a name, a number or a few words, then press Enter. => Napíšte meno, číslo alebo pár slov a stlačte Enter.
+You can also ask a whole question, in Slovak or English. => Môžete sa opýtať aj celou otázkou, po slovensky alebo po anglicky.
+Accents do not matter: “faktura” also finds “faktúra”. => Na diakritike nezáleží: „faktura“ nájde aj „faktúra“.
+Documents in your library: {} => Dokumenty vo vašej knižnici: {}
+Add more => Pridať ďalšie
+Nothing found for “{}” => Pre „{}“ sa nič nenašlo
+Try fewer or different words, or check that the document is in your library. => Skúste menej slov alebo iné slová, prípadne skontrolujte, či je dokument vo vašej knižnici.
+Page {} => Strana {}
+Sheet: {} => Hárok: {}
+Found by: {} => Nájdené podľa: {}
+Open file => Otvoriť súbor
+Show the whole passage => Zobraziť celý úryvok
+Show less => Zobraziť menej
+The file could not be opened. => Súbor sa nepodarilo otvoriť.
+
+# Written answers
+Write an answer => Napísať odpoveď
+Written on this computer from the passages below. => Napíše sa v tomto počítači z úryvkov nižšie.
+Would you like a written answer? => Chcete aj napísanú odpoveď?
+The computer can read the passages found and answer in a few sentences. Nothing leaves this computer. => Počítač si prečíta nájdené úryvky a odpovie niekoľkými vetami. Nič neopustí tento počítač.
+Answer => Odpoveď
+Reading the passages… This can take a little while. => Čítam úryvky… Môže to chvíľu trvať.
+The answer was stopped before anything was written. => Odpoveď bola zastavená skôr, než sa niečo napísalo.
+The answer could not be written. Try again; if it still fails, choose another model in Settings. => Odpoveď sa nepodarilo napísať. Skúste to znova; ak to stále nepôjde, v Nastaveniach vyberte iný model.
+Check important numbers and dates in the file itself. => Dôležité sumy a dátumy si overte priamo v súbore.
+Sources: => Zdroje:
+Copy answer => Kopírovať odpoveď
+Write it again => Napísať znova
+Stop => Zastaviť
+
+# Documents page
+There is nothing here yet. Add the files you want to search. => Zatiaľ tu nič nie je. Pridajte súbory, v ktorých chcete hľadať.
+Search by meaning could not be prepared. Search by words still works. See the Models page. => Hľadanie podľa významu sa nepodarilo pripraviť. Hľadanie podľa slov funguje ďalej. Pozrite stránku Modely.
+need your attention: {} => vyžadujú pozornosť: {}
+Remove => Odstrániť
+Open => Otvoriť
+Waiting for its turn… => Čaká, kým príde na rad…
+Reading the file… => Čítam súbor…
+Search by words works already. Preparing search by meaning: {} % => Hľadanie podľa slov už funguje. Pripravuje sa hľadanie podľa významu: {} %
+Ready to search => Pripravené na hľadanie
+Try again => Skúsiť znova
+This kind of file cannot be read. => Tento typ súboru sa nedá čítať.
+Save it as PDF, Word, Excel or text and add that file. => Uložte ho ako PDF, Word, Excel alebo textový súbor a pridajte ten.
+There is no text in this file. It is probably a scan or a photo. => V tomto súbore nie je žiadny text. Asi je to sken alebo fotografia.
+Add a version with real text, for example the original PDF or Word file. => Pridajte verziu so skutočným textom, napríklad pôvodný súbor PDF alebo Word.
+The library copy of this file is gone. => Kópia tohto súboru v knižnici chýba.
+Remove it here, then add the file again. => Odstráňte ho tu a súbor pridajte znova.
+The file could not be opened. It may be damaged or protected by a password. => Súbor sa nepodarilo otvoriť. Môže byť poškodený alebo chránený heslom.
+Save a copy without a password, then add that copy. => Uložte si kópiu bez hesla a pridajte tú.
+
+# Removing
+Remove this document? => Odstrániť tento dokument?
+Remove this model? => Odstrániť tento model?
+It is removed from RustyRag only. Your original file stays where it is. => Odstráni sa iba z RustyRag. Váš pôvodný súbor ostane tam, kde je.
+Your documents stay. You can download the model again later. => Vaše dokumenty ostanú. Model si neskôr môžete stiahnuť znova.
+Keep it => Ponechať
+Yes, remove => Áno, odstrániť
+
+# Models page
+A model is a helper that you download once. After that it works on this computer, without the internet. => Model je pomocník, ktorého si stiahnete len raz. Potom pracuje v tomto počítači aj bez internetu.
+No models are available in this version. Search by words works without them. => V tejto verzii nie sú k dispozícii žiadne modely. Hľadanie podľa slov funguje aj bez nich.
+Search by meaning => Hľadanie podľa významu
+Finds passages even when they use other words. You can switch on several; their results are combined. => Nájde úryvky, aj keď používajú iné slová. Môžete zapnúť viac modelov naraz, ich výsledky sa spoja.
+Written answers => Napísané odpovede
+Answers your question in a few sentences from the passages found. One is used at a time. => Odpovie na vašu otázku niekoľkými vetami z nájdených úryvkov. Naraz sa používa jeden.
+Recommended => Odporúčaný
+In use => Používa sa
+Downloaded => Stiahnutý
+Size: {} => Veľkosť: {}
+Download ({}) => Stiahnuť ({})
+Starting the download… => Začínam sťahovať…
+Downloading: {} of {} ({} %) => Sťahuje sa: {} z {} ({} %)
+Cancel download => Zrušiť sťahovanie
+The download did not work. Check the internet connection and try again. => Sťahovanie sa nepodarilo. Skontrolujte pripojenie na internet a skúste to znova.
+Use this model => Používať tento model
+Switch it on => Zapnúť
+This model could not be started. => Tento model sa nepodarilo spustiť.
+Going through your documents: {} % => Prechádzam vaše dokumenty: {} %
+
+# Model descriptions
+Quick and light search by meaning in Slovak and English, a good first choice. => Rýchle a nenáročné hľadanie podľa významu v slovenčine aj angličtine, dobrá prvá voľba.
+Understands meaning better than the light model, but takes more space and prepares files more slowly. => Rozumie významu lepšie ako ľahký model, ale zaberá viac miesta a súbory pripravuje pomalšie.
+A large search model for harder questions, and the slowest at preparing files. => Veľký model na hľadanie pre ťažšie otázky, súbory pripravuje zo všetkých najpomalšie.
+Another search model that looks at meaning in its own way, worth trying next to the others. => Ďalší model na hľadanie, ktorý vníma význam po svojom. Oplatí sa vyskúšať popri ostatných.
+Writes answers in Slovak or English and is the quicker of the two answer models. => Píše odpovede po slovensky alebo po anglicky a je rýchlejší z dvoch modelov na odpovede.
+A bigger answer model for harder questions that is slower and needs more memory. => Väčší model na odpovede pre ťažšie otázky, je pomalší a potrebuje viac pamäte.
+Stand-in for tests. => Náhrada na skúšanie.
+
+# Settings page
+Language => Jazyk
+Appearance => Vzhľad
+Like the computer => Ako v počítači
+Light => Svetlý
+Dark => Tmavý
+Results shown for one search => Počet výsledkov pri jednom hľadaní
+No model downloaded yet. Search works by words. => Zatiaľ nie je stiahnutý žiadny model. Hľadá sa podľa slov.
+Switch on one or more. Their results are combined. => Zapnite jeden alebo viac. Ich výsledky sa spoja.
+No model for answers downloaded yet. => Zatiaľ nie je stiahnutý žiadny model na odpovede.
+None => Žiadny
+Get more models => Získať ďalšie modely
+Where your data is kept => Kde sú uložené vaše údaje
+Copies of your documents, the search index and the models are all in this folder on your computer. => Kópie dokumentov, vyhľadávací index aj modely sú v tomto priečinku vo vašom počítači.
+Open folder => Otvoriť priečinok
+
+# Messages from the library
+Settings could not be saved. => Nastavenia sa nepodarilo uložiť.
+The model is writing an answer. Try again in a moment. => Model práve píše odpoveď. Skúste to o chvíľu.
+These files are already in the library. => Tieto súbory už v knižnici sú.
+Some files were skipped: this kind of file cannot be read. => Niektoré súbory sa preskočili: tento typ súboru sa nedá čítať.
+No files to add were found. => Nenašli sa žiadne súbory na pridanie.
+The search failed. => Hľadanie sa nepodarilo.
+meaning => významu
