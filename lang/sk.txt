@@ -162,3 +162,6 @@ Some files were skipped: this kind of file cannot be read. => Niektoré súbory 
 No files to add were found. => Nenašli sa žiadne súbory na pridanie.
 The search failed. => Hľadanie sa nepodarilo.
 meaning => významu
+Better order of results => Lepšie poradie výsledkov
+Reads the best finds once more, so the right one comes first even among many files. => Najlepšie nálezy prečíta ešte raz, aby bol správny prvý aj medzi mnohými súbormi.
+Reads the best finds once more and puts the right one first. Search takes a few seconds longer. => Najlepšie nálezy prečíta ešte raz a správny dá na začiatok. Hľadanie trvá o pár sekúnd dlhšie.

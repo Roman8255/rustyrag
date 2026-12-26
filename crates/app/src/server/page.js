@@ -13,7 +13,7 @@ const TEXT = {
     waiting: 'Čaká', reading: 'Číta sa', preparing: 'Pripravuje sa', ready: 'Pripravený',
     no_text: 'Neobsahuje text (sken alebo obrázok).', missing: 'Súbor chýba.', unreadable: 'Nedá sa otvoriť (heslo alebo poškodený súbor).',
     models_hint: 'Modely sa stiahnu raz a potom fungujú bez internetu.', download: 'Stiahnuť', cancel: 'Zrušiť', installed: 'Stiahnutý',
-    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', answer_kind: 'odpovede',
+    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', rerank_kind: 'poradie', answer_kind: 'odpovede',
     theme: 'Vzhľad', system: 'Podľa systému', light: 'Svetlý', dark: 'Tmavý', results: 'Počet výsledkov',
     answer_model: 'Model na odpovede', none: 'žiadny', search_models: 'Modely na vyhľadávanie', lost: 'Spojenie so serverom sa prerušilo.',
   },
@@ -28,7 +28,7 @@ const TEXT = {
     waiting: 'Waiting', reading: 'Reading', preparing: 'Preparing', ready: 'Ready',
     no_text: 'No text inside (a scan or picture).', missing: 'The file is missing.', unreadable: 'Cannot be opened (password or damaged).',
     models_hint: 'Models are downloaded once and then work without internet.', download: 'Download', cancel: 'Cancel', installed: 'Downloaded',
-    recommended: 'Recommended', search_kind: 'search', answer_kind: 'answers',
+    recommended: 'Recommended', search_kind: 'search', rerank_kind: 'order', answer_kind: 'answers',
     theme: 'Appearance', system: 'As the system', light: 'Light', dark: 'Dark', results: 'Number of results',
     answer_model: 'Model for answers', none: 'none', search_models: 'Models for search', lost: 'The connection to the server was lost.',
   },
@@ -176,7 +176,7 @@ function drawModels() {
       const row = el('div', null, 'row');
       const name = el('div', null, 'grow');
       name.append(el('strong', m.name), el('div', server(m.about), 'muted'));
-      row.append(name, el('span', t(m.kind === 'Search' ? 'search_kind' : 'answer_kind'), 'badge'), el('span', m.size_mb + ' MB', 'muted'));
+      row.append(name, el('span', t(m.kind === 'Search' ? 'search_kind' : m.kind === 'Rerank' ? 'rerank_kind' : 'answer_kind'), 'badge'), el('span', m.size_mb + ' MB', 'muted'));
       if (m.recommended) row.append(el('span', t('recommended'), 'badge'));
       if (m.downloading) {
         const bar = el('progress');

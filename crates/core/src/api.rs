@@ -80,6 +80,13 @@ pub trait Embedder: Send {
     fn embed_query(&mut self, text: &str) -> anyhow::Result<Vec<f32>>;
 }
 
+/// Reads the question together with each found passage and says how well they fit. Much more
+/// exact than comparing vectors, and much slower, so it only sorts the best candidates.
+pub trait Reranker: Send {
+    /// One score per passage, higher is better.
+    fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>>;
+}
+
 /// Writes an answer from found passages only. It cites them as [1], [2]… in the given order.
 pub trait Answerer: Send {
     /// `on_text` gets each new piece; returning `false` stops the answer.
@@ -92,6 +99,8 @@ pub enum ModelKind {
     Search,
     /// Writes answers.
     Answer,
+    /// Puts what was found into a better order.
+    Rerank,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -115,6 +124,7 @@ pub trait ModelProvider: Send + Sync {
     fn remove(&self, id: &str) -> anyhow::Result<()>;
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>>;
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>>;
+    fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>>;
 }
 
 /// Where the library lives: `RUSTYRAG_DATA`, else the usual place of the system.

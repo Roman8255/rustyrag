@@ -12,13 +12,17 @@ pub struct Settings {
     pub search_models: Vec<String>,
     /// Model that writes answers, if any.
     pub answer_model: Option<String>,
+    /// Sort what was found with the sorting model, when it is downloaded.
+    pub rerank: bool,
+    /// How many of the best passages the sorting model reads.
+    pub candidates: usize,
     /// How many passages a search shows.
     pub results: usize,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "sk".into(), theme: 0, search_models: Vec::new(), answer_model: None, results: 8 }
+        Settings { language: "sk".into(), theme: 0, search_models: Vec::new(), answer_model: None, rerank: true, candidates: 40, results: 8 }
     }
 }
 

@@ -138,7 +138,7 @@ fn catalog_is_honest_and_complete() {
     let catalog = LocalModels::new(PathBuf::new()).catalog();
     let search = catalog.iter().filter(|m| m.kind == ModelKind::Search).count();
     assert_eq!(search, 3);
-    assert_eq!(catalog.len() - search, if cfg!(feature = "llm") { 2 } else { 0 });
+    assert_eq!(catalog.len() - search, 1 + if cfg!(feature = "llm") { 2 } else { 0 });
     assert_eq!(catalog.iter().filter(|m| m.recommended && m.kind == ModelKind::Search).count(), 1);
     for m in MODELS {
         assert_eq!(m.revision.len(), 40);

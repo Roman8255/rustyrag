@@ -1,6 +1,6 @@
 //! Ties files, database and models together on background threads.
 //! The window and the web server only send [`Cmd`]s and read [`View`].
-use rustyrag_core::{Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem, Settings, WORDS};
+use rustyrag_core::{Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem, Reranker, Settings, WORDS};
 use rustyrag_store::Store;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};

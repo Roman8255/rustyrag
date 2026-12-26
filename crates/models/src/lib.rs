@@ -6,6 +6,7 @@
 #[cfg(feature = "llm")]
 mod answer;
 mod embed;
+mod rerank;
 mod files;
 #[cfg(any(feature = "llm", test))]
 // without `llm` only the tests look at it, and they do not use all of it
@@ -16,7 +17,7 @@ mod tests;
 
 use anyhow::Context;
 use files::Model;
-use rustyrag_core::{Answerer, Embedder, ModelInfo, ModelKind, ModelProvider};
+use rustyrag_core::{Answerer, Embedder, ModelInfo, ModelKind, ModelProvider, Reranker};
 use std::path::PathBuf;
 
 pub struct LocalModels {
@@ -57,6 +58,11 @@ impl ModelProvider for LocalModels {
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>> {
         let model = self.installed_model(id, ModelKind::Search)?;
         embed::load(model, &self.dir.join(model.id)).with_context(|| format!("loading {id}"))
+    }
+
+    fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>> {
+        let model = self.installed_model(id, ModelKind::Rerank)?;
+        rerank::load(model, &self.dir.join(model.id)).with_context(|| format!("loading {id}"))
     }
 
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>> {

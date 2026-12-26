@@ -194,7 +194,7 @@ fn commands_reach_the_engine() {
     let settings = s.app.engine.view().settings;
     assert_eq!((settings.language.as_str(), settings.search_models), ("en", vec!["test-a".to_string()]));
     assert_eq!(s.post("/api/model/download", br#"{"id":"test-b"}"#).0, 200);
-    wait("the model", || s.app.engine.view().models.iter().all(|m| m.installed));
+    wait("the model", || s.app.engine.view().models.iter().any(|m| m.info.id == "test-b" && m.installed));
     assert!(s.get("/", &[]).1.contains("RustyRag"));
     assert_eq!(s.get("/api/lang", &[]).0, 200);
 }

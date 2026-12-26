@@ -7,6 +7,7 @@ use std::sync::Mutex;
 pub const FAKE_EMBED_A: &str = "test-a";
 pub const FAKE_EMBED_B: &str = "test-b";
 pub const FAKE_ANSWER: &str = "test-answer";
+pub const FAKE_RERANK: &str = "test-rerank";
 
 #[derive(Default)]
 pub struct FakeModels {
@@ -55,6 +56,18 @@ impl Embedder for FakeEmbedder {
     }
 }
 
+struct FakeReranker;
+
+impl Reranker for FakeReranker {
+    fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>> {
+        let words: Vec<String> = question.to_lowercase().split_whitespace().map(String::from).collect();
+        Ok(passages.iter().map(|p| {
+            let p = p.to_lowercase();
+            words.iter().filter(|w| p.contains(w.as_str())).count() as f32
+        }).collect())
+    }
+}
+
 struct FakeAnswerer;
 
 impl Answerer for FakeAnswerer {
@@ -75,6 +88,7 @@ impl ModelProvider for FakeModels {
         vec![
             m(FAKE_EMBED_A, "Test search A", ModelKind::Search, "Stand-in for tests.", true),
             m(FAKE_EMBED_B, "Test search B", ModelKind::Search, "Stand-in for tests.", false),
+            m(FAKE_RERANK, "Test sorting", ModelKind::Rerank, "Stand-in for tests.", true),
             m(FAKE_ANSWER, "Test answers", ModelKind::Answer, "Stand-in for tests.", true),
         ]
     }
@@ -97,6 +111,10 @@ impl ModelProvider for FakeModels {
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>> {
         anyhow::ensure!(self.installed(id), "model not installed");
         Ok(Box::new(FakeEmbedder { id: id.into(), seed: if id == FAKE_EMBED_B { 7 } else { 0xcbf29ce484222325 } }))
+    }
+    fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>> {
+        anyhow::ensure!(self.installed(id), "model not installed");
+        Ok(Box::new(FakeReranker))
     }
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>> {
         anyhow::ensure!(self.installed(id), "model not installed");

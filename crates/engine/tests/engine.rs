@@ -1,4 +1,4 @@
-use rustyrag_core::{FakeModels, DocStatus, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, WORDS};
+use rustyrag_core::{FakeModels, DocStatus, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, FAKE_RERANK, WORDS};
 use rustyrag_engine::{Cmd, Engine, View};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,5 +55,28 @@ fn a_file_is_added_indexed_by_two_models_found_and_answered() {
     e.send(Cmd::Remove(id));
     wait(&e, "removal", |v| v.documents.is_empty() && v.search.hits.is_empty());
     assert!(!copy.exists() && file.exists(), "only the library's copy goes");
+    let _ = std::fs::remove_dir_all(tmp);
+}
+
+#[test]
+fn the_sorting_model_picks_from_a_wider_field_than_is_shown() {
+    let tmp = std::env::temp_dir().join(format!("rustyrag-rerank-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let files = tmp.join("in");
+    std::fs::create_dir_all(&files).unwrap();
+    for i in 0..12 {
+        std::fs::write(files.join(format!("papier {i}.txt")), format!("papier papier papier faktúra číslo {i}")).unwrap();
+    }
+    std::fs::write(files.join("zmluva.txt"), "papier: zmluva o prenájme kopírky na tri roky").unwrap();
+    let e = Engine::start(tmp.join("data"), Arc::new(FakeModels::with_installed(&[FAKE_RERANK])), Arc::new(|| {})).unwrap();
+    e.send(Cmd::Add(vec![files]));
+    wait(&e, "reading", |v| v.documents.len() == 13 && !v.busy);
+    let mut s = e.view().settings;
+    s.results = 3;
+    e.send(Cmd::Settings(s));
+    e.send(Cmd::Search { query: "papier zmluva prenájme kopírky".into(), models: vec![], words: true });
+    let v = wait(&e, "search", |v| !v.search.searching && !v.search.hits.is_empty());
+    assert_eq!(v.search.hits.len(), 3);
+    assert_eq!(v.search.hits[0].doc_name, "zmluva.txt");
     let _ = std::fs::remove_dir_all(tmp);
 }

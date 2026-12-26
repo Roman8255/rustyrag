@@ -211,12 +211,20 @@ impl Store {
     /// Up to `limit` passages `(chunk_id, text)` that still lack a vector of `model`.
     pub fn missing_vectors(&self, model: &str, limit: usize) -> Result<Vec<(i64, String)>> {
         let mut q = self.db.prepare_cached(
-            "SELECT id, text FROM chunks c
+            "SELECT c.id, (SELECT f.text FROM chunks f WHERE f.doc = c.doc ORDER BY f.ord LIMIT 1), c.text FROM chunks c
              WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ?1 AND v.chunk = c.id)
-             ORDER BY id LIMIT ?2",
+             ORDER BY c.id LIMIT ?2",
         )?;
-        let rows = q.query_map(params![model, i64::try_from(limit).unwrap_or(i64::MAX)], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let rows = q.query_map(params![model, i64::try_from(limit).unwrap_or(i64::MAX)], |r| {
+            Ok((r.get(0)?, titled(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?)))
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The opening passage of a document, for [`titled`].
+    pub fn opening(&self, doc: i64) -> Result<String> {
+        let mut q = self.db.prepare_cached("SELECT text FROM chunks WHERE doc = ?1 ORDER BY ord LIMIT 1")?;
+        Ok(q.query_row(params![doc], |r| r.get(0))?)
     }
 
     /// Vectors of passages that were removed meanwhile are passed over.
@@ -265,4 +273,20 @@ fn delete_chunks(tx: &Transaction, doc: i64) -> Result<()> {
     tx.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM chunks WHERE doc = ?1)", [doc])?;
     tx.execute("DELETE FROM chunks WHERE doc = ?1", [doc])?;
     Ok(())
+}
+
+/// The first line of a document, when it is short enough to be its heading.
+fn heading(opening: &str) -> Option<&str> {
+    let line = opening.lines().map(str::trim).find(|l| !l.is_empty())?;
+    (line.chars().count() <= 90).then_some(line)
+}
+
+/// A passage as the models read it: under the heading of its document, which says what the passage is
+/// about when the passage itself does not (the third page of notes on Mars need not mention Mars).
+/// The heading comes from the text, never from the file name: people call files anything.
+pub fn titled(opening: &str, text: &str) -> String {
+    match heading(opening) {
+        Some(h) if !text.trim_start().starts_with(h) => format!("{h}\n{text}"),
+        _ => text.to_string(),
+    }
 }

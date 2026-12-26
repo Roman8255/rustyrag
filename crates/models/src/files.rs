@@ -63,6 +63,23 @@ const fn checked(path: &'static str, size: u64, sha256: &'static str) -> File {
 }
 
 pub(crate) static MODELS: &[Model] = &[
+    // Apache-2.0 (BAAI/bge-reranker-v2-m3), int8 conversion by onnx-community
+    Model {
+        id: "bge-reranker",
+        name: "BGE Reranker v2 M3",
+        kind: ModelKind::Rerank,
+        about: "Reads the best finds once more and puts the right one first. Search takes a few seconds longer.",
+        recommended: true,
+        repo: "onnx-community/bge-reranker-v2-m3-ONNX",
+        revision: "6f5ff65298512715a1e669753bc754d2bc8f367b",
+        files: &[
+            checked("onnx/model_int8.onnx", 570_727_094, "912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d"),
+            checked("tokenizer.json", 17_082_900, "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"),
+            file("config.json", 848),
+            file("special_tokens_map.json", 964),
+            file("tokenizer_config.json", 1203),
+        ],
+    },
     // MIT
     Model {
         id: "multilingual-e5-small",

@@ -4,5 +4,5 @@ mod fake;
 mod settings;
 
 pub use api::*;
-pub use fake::{FakeModels, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B};
+pub use fake::{FakeModels, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, FAKE_RERANK};
 pub use settings::Settings;

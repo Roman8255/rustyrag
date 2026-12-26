@@ -26,6 +26,7 @@ struct Worker {
     downloads: HashMap<String, ((u64, u64), Arc<std::sync::atomic::AtomicBool>)>,
     queue: VecDeque<i64>,
     answerer: Cached<dyn Answerer>,
+    reranker: Option<(String, Box<dyn Reranker>)>,
     /// Number of the answer being written; anything older stops.
     answering: Arc<AtomicU64>,
 }
@@ -52,6 +53,7 @@ pub(crate) fn start(dir: PathBuf, models: Arc<dyn ModelProvider>, wake: Wake) ->
         downloads: HashMap::new(),
         queue: VecDeque::new(),
         answerer: Arc::new(Mutex::new(None)),
+        reranker: None,
         answering: Arc::new(AtomicU64::new(0)),
     };
     // files whose reading was interrupted last time
@@ -187,6 +189,9 @@ impl Worker {
             }
             Cmd::RemoveModel(id) => {
                 self.embedders.remove(&id);
+                if self.reranker.as_ref().is_some_and(|(have, _)| *have == id) {
+                    self.reranker = None;
+                }
                 if lock_free(&self.answerer, &id).is_err() {
                     self.notice("The model is writing an answer. Try again in a moment.");
                     return;
@@ -332,13 +337,59 @@ impl Worker {
         if words {
             used.push(WORDS.into());
         }
-        let hits = self.store.search(words.then_some(query.as_str()), &vectors, self.settings.results);
+        let sorter = self.sorter();
+        let wanted = self.settings.results;
+        // the sorting model picks from a wider field than what is shown
+        let field = if sorter.is_some() { wanted.max(self.settings.candidates) } else { wanted };
+        let hits = self.store.search(words.then_some(query.as_str()), &vectors, field);
         let hits = hits.unwrap_or_else(|e| {
             eprintln!("search failed: {e}");
             self.notice("The search failed.");
             Vec::new()
         });
+        let mut hits = hits;
+        if let Some(id) = sorter {
+            if let Err(e) = self.sort(&id, &query, &mut hits) {
+                // the merged order still stands
+                eprintln!("could not sort the results: {e}");
+                self.reranker = None;
+                self.errors.insert(id, e.to_string());
+            }
+        }
+        hits.truncate(wanted);
         lock(&self.view).search = SearchState { query, searching: false, hits, used, partial, answer: None };
+    }
+
+    /// The sorting model to use for a search, if one is wanted and there.
+    fn sorter(&self) -> Option<String> {
+        if !self.settings.rerank {
+            return None;
+        }
+        self.models
+            .catalog()
+            .into_iter()
+            .find(|m| m.kind == ModelKind::Rerank && self.models.installed(m.id) && !self.errors.contains_key(m.id))
+            .map(|m| m.id.to_string())
+    }
+
+    fn sort(&mut self, id: &str, question: &str, hits: &mut Vec<Hit>) -> anyhow::Result<()> {
+        if hits.len() < 2 {
+            return Ok(());
+        }
+        if self.reranker.as_ref().is_none_or(|(have, _)| have != id) {
+            self.reranker = Some((id.into(), self.models.load_reranker(id)?));
+        }
+        let Some((_, model)) = self.reranker.as_mut() else { return Ok(()) };
+        let texts: Vec<String> = hits.iter().map(|h| rustyrag_store::titled(&self.store.opening(h.doc_id).unwrap_or_default(), &h.text)).collect();
+        let scores = model.scores(question, &texts)?;
+        anyhow::ensure!(scores.len() == hits.len(), "the model scored {} of {} passages", scores.len(), hits.len());
+        let mut scored: Vec<(f32, Hit)> = scores.into_iter().zip(hits.drain(..)).collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        hits.extend(scored.into_iter().map(|(score, mut h)| {
+            h.score = score;
+            h
+        }));
+        Ok(())
     }
 
     fn ask(&mut self) {
