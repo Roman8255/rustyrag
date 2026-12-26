@@ -57,6 +57,19 @@ struct Worker {
     meter: Meter,
 }
 
+/// The best passage of every document first, then the rest, each in the order they had. One long
+/// document, or two copies of the same text, must not push every other file off the list.
+fn varied(hits: &mut Vec<Hit>) {
+    let mut documents = std::collections::HashSet::new();
+    let mut texts = std::collections::HashSet::new();
+    let (first, rest): (Vec<Hit>, Vec<Hit>) = hits.drain(..).partition(|h| {
+        let new_text = texts.insert(h.text.clone());
+        new_text && documents.insert(h.doc_id)
+    });
+    hits.extend(first);
+    hits.extend(rest);
+}
+
 /// When a file was last written, in milliseconds.
 fn modified(of: &std::fs::Metadata) -> i64 {
     of.modified()
@@ -743,7 +756,8 @@ impl Worker {
                     .unwrap_or(self.settings.candidates),
             )
         } else {
-            wanted
+            // more than is shown, so that there is something to put in place of repeats
+            wanted * 3
         };
         let hits = self
             .store
@@ -769,6 +783,7 @@ impl Worker {
                 self.errors.insert(id, e.to_string());
             }
         }
+        varied(&mut hits);
         hits.truncate(wanted);
         self.note_search(number, started.elapsed(), finished, &hits);
         lock(&self.view).search = SearchState {

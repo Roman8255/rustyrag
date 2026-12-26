@@ -231,8 +231,20 @@ fn main() -> anyhow::Result<()> {
                 c[1] += (place == Some(0)) as u32;
                 c[2] += place.is_some_and(|p| p < 5) as u32;
                 c[3] += place.is_some() as u32;
-                if place.is_none() {
-                    eprintln!("  [{label} @ {size}] not shown: {question}");
+                if place.is_none_or(|p| p >= 5) {
+                    let at = place.map_or("no".to_string(), |p| (p + 1).to_string());
+                    eprintln!("MISS [{label} @ {size}] kind {kind} place {at}: {question}");
+                    if std::env::var("EVAL_WHY").is_ok() {
+                        eprintln!(
+                            "MISS    wanted {:?} {:?}",
+                            files.first(),
+                            evidence.get(question)
+                        );
+                        for h in v.search.hits.iter().take(5) {
+                            let text: String = h.text.chars().take(110).collect();
+                            eprintln!("MISS    got {} | {}", h.doc_name, text.replace('\n', " "));
+                        }
+                    }
                 }
             }
             times.sort_by(f64::total_cmp);
