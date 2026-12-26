@@ -32,6 +32,14 @@ pub enum Cmd {
         words: bool,
     },
     ForgetHistory,
+    /// Count everything for [`View::stats`].
+    LoadStats,
+    ForgetStats,
+    /// "This is it" on a result of search `number`, or with no passage "it is not here".
+    Mark {
+        number: u64,
+        chunk: Option<i64>,
+    },
     /// Look now whether added files were changed since (also done every few seconds).
     CheckFiles,
     /// Work out the vectors of every passage again.
@@ -77,6 +85,10 @@ pub struct SearchState {
     /// Chosen models that have not indexed everything yet.
     pub partial: Vec<String>,
     pub answer: Option<Answer>,
+    /// Tells the results of one search from the next; 0 before any.
+    pub number: u64,
+    /// What the person marked: the passage, or `Some(None)` for "it is not here".
+    pub marked: Option<Option<i64>>,
 }
 
 /// One step of a running search.
@@ -104,6 +116,8 @@ pub struct View {
     pub busy: bool,
     /// The files being taken in now.
     pub queue: Option<Queue>,
+    /// As of the last [`Cmd::LoadStats`].
+    pub stats: Option<Arc<rustyrag_core::stats::Stats>>,
 }
 
 /// How far the files added since the computer was last done with them are.

@@ -15,6 +15,67 @@ Close => Zavrieť
 Clear => Vymazať
 Let go to add the files => Pustite a súbory sa pridajú
 
+# Marking results
+This is it => Toto je ono
+It is not here => Nie je to tu
+Noted. Press again to take it back. => Zapísané. Ďalším stlačením to zrušíte.
+
+# Analytics page
+Analytics => Prehľad
+Numbers about your library and your searches. They stay on this computer. => Čísla o vašej knižnici a hľadaní. Ostávajú v tomto počítači.
+Counting… => Počítam…
+Erase all statistics => Vymazať všetky štatistiky
+Erase all statistics? => Vymazať všetky štatistiky?
+The counts of searches and tokens and your marks are erased. Your documents stay. => Vymažú sa počty hľadaní a tokenov aj vaše označenia. Dokumenty ostanú.
+Yes, erase => Áno, vymazať
+{}.{}. => {}. {}.
+Does it find the right document? => Nájde správny dokument?
+RustyRag cannot know this by itself. These numbers come only from your own marks: press “This is it” under the right result, or “It is not here” below the results. => RustyRag to sám nevie. Tieto čísla vychádzajú len z vašich vlastných označení: pod správnym výsledkom stlačte „Toto je ono“, alebo pod výsledkami „Nie je to tu“.
+Nothing is marked yet. => Zatiaľ nie je nič označené.
+right one first => správny ako prvý
+in the first five => medzi prvými piatimi
+searches you marked => označených hľadaní
+First => Prvý
+Second to fifth => Druhý až piaty
+Lower => Nižšie
+Not found => Nenájdený
+Where it was not found => Kedy sa nenašiel
+Searches => Hľadania
+No searches yet. Looking while you type is not counted: press Enter. => Zatiaľ žiadne hľadanie. Hľadanie počas písania sa nepočíta: stlačte Enter.
+searches in all => hľadaní spolu
+usual time (median) => obvyklý čas (medián)
+slowest => najpomalšie
+read again and sorted => znova prečítané a zoradené
+Searches on each day, the last two weeks => Hľadania po dňoch za posledné dva týždne
+{}: {} searches, usually {} => {}: hľadaní {}, obvykle {}
+How long the latest searches took => Ako dlho trvali posledné hľadania
+older => staršie
+newest => najnovšie
+What found the first result => Čo našlo prvý výsledok
+only exact words => iba presné slová
+only meaning => iba význam
+both together => oboje spolu
+Models that had found the first result => Modely, ktoré našli prvý výsledok
+Your library => Vaša knižnica
+documents => dokumentov
+passages => úryvkov
+database on disk => databáza na disku
+models on disk => modely na disku
+Documents by kind of file => Dokumenty podľa druhu súboru
+other => iné
+Embeddings (the numbers that hold the meaning) for each model => Embeddingy (čísla, ktoré nesú význam) pre každý model
+not known yet => zatiaľ neznáme
+{}: {} passages prepared, {} => {}: pripravených úryvkov {}, {}
+Tokens (estimates) => Tokeny (odhady)
+Tokens are the small pieces of text a model reads. They are estimated here from the number of letters, so take them as rough. => Tokeny sú malé kúsky textu, ktoré model číta. Tu sa len odhadujú podľa počtu písmen, berte ich teda ako približné.
+Stored in the library => Uložené v knižnici
+Read while preparing documents => Prečítané pri príprave dokumentov
+Searches: your questions => Hľadania: vaše otázky
+Searches: sorting the finds => Hľadania: zoraďovanie nálezov
+Answers: read => Odpovede: prečítané
+Answers: written => Odpovede: napísané
+Through searches in all: {}. Written answers: {}. => Cez hľadania spolu: {}. Napísaných odpovedí: {}.
+
 # Adding files
 Choose files => Vybrať súbory
 Choose folder => Vybrať priečinok

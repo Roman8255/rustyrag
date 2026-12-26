@@ -56,3 +56,16 @@ progress { width: 160px; accent-color: var(--blue); }
   main { padding: 16px; }
   form { flex-direction: column; }
 }
+
+/* the Analytics page */
+.tiles { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 12px; }
+.tiles strong { font-size: 22px; }
+.bar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 120px; gap: 12px; align-items: center; margin: 4px 0; overflow-wrap: anywhere; }
+.track { height: 12px; border-radius: 4px; background: var(--subtle); overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--blue); }
+.fill.good { background: var(--ok); }
+.fill.poor { background: var(--bad); }
+.columns { display: flex; align-items: flex-end; gap: 3px; height: 90px; border-bottom: 1px solid var(--border); }
+.columns > span { flex: 1; max-width: 46px; height: 100%; display: flex; align-items: flex-end; }
+.columns > span > span { width: 100%; background: var(--blue); border-radius: 3px 3px 0 0; }
+.ends { display: flex; justify-content: space-between; font-size: 12px; }

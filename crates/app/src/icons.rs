@@ -14,6 +14,7 @@ pub enum Icon {
     Sparkle,
     Lock,
     Alert,
+    Chart,
 }
 
 fn line(p: &Painter, a: Pos2, b: Pos2, s: Stroke) {
@@ -40,6 +41,12 @@ pub fn draw(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
     let s = Stroke::new(1.6 * u.max(0.8), color);
     let q = |x: f32, y: f32| pos2(c.x + x * u, c.y + y * u);
     match icon {
+        Icon::Chart => {
+            line(p, q(-8.0, 8.0), q(8.0, 8.0), s);
+            line(p, q(-5.0, 8.0), q(-5.0, 1.0), s);
+            line(p, q(0.0, 8.0), q(0.0, -8.0), s);
+            line(p, q(5.0, 8.0), q(5.0, -3.0), s);
+        }
         Icon::Search => {
             p.circle_stroke(q(-1.5, -1.5), 6.0 * u, s);
             line(p, q(3.0, 3.0), q(8.0, 8.0), s);

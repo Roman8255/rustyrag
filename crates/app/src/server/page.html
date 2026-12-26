@@ -13,6 +13,7 @@
   <button type="button" data-page="search"><span data-t="search"></span></button>
   <button type="button" data-page="documents"><span data-t="documents"></span><span class="count" id="count"></span></button>
   <button type="button" data-page="models"><span data-t="models"></span></button>
+  <button type="button" data-page="analytics"><span data-t="analytics"></span></button>
   <button type="button" data-page="settings"><span data-t="settings"></span></button>
   <button type="button" id="language" class="language"></button>
 </nav>
@@ -36,6 +37,7 @@
       <button type="button" id="stop" data-t="stop"></button>
     </div>
     <div id="hits"></div>
+    <div id="missing" class="row" hidden><button type="button" id="not-here" data-t="not_here"></button><span id="not-here-noted" class="muted" data-t="noted"></span></div>
   </section>
 
   <section id="documents" hidden>
@@ -57,6 +59,13 @@
     <div id="catalog"></div>
   </section>
 
+  <section id="analytics" hidden>
+    <h1 data-t="analytics"></h1>
+    <p class="muted" data-t="stats_local"></p>
+    <div id="stats-body"></div>
+    <button type="button" id="stats-erase" data-t="stats_erase"></button>
+  </section>
+
   <section id="settings" hidden>
     <h1 data-t="settings"></h1>
     <div class="card">
@@ -69,6 +78,7 @@
     </div>
   </section>
 </main>
+<script src="/stats.js"></script>
 <script src="/page.js"></script>
 </body>
 </html>

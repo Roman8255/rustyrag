@@ -58,6 +58,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         partial(ui, view, st, out);
         if search.hits.is_empty() {
             nothing_found(ui, &search.query);
+            not_here(ui, view, out);
         } else {
             answer(ui, view, st, out);
             ui.add_space(6.0);
@@ -70,8 +71,9 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
                 .strong(),
             );
             for (i, hit) in search.hits.iter().enumerate() {
-                ui.push_id(hit.chunk_id, |ui| card(ui, view, st, i, hit));
+                ui.push_id(hit.chunk_id, |ui| card(ui, view, st, i, hit, out));
             }
+            not_here(ui, view, out);
         }
     }
 }
@@ -462,7 +464,57 @@ fn short(s: &str, max: usize) -> String {
     }
 }
 
-fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
+/// "It is not here": counted on the Analytics page.
+fn not_here(ui: &mut egui::Ui, view: &View, out: &mut Vec<Cmd>) {
+    let search = &view.search;
+    if search.number == 0 {
+        return;
+    }
+    widgets::row(ui, |ui| {
+        let marked = search.marked == Some(None);
+        let kind = if marked {
+            Kind::Danger
+        } else {
+            Kind::Secondary
+        };
+        if widgets::button(ui, "It is not here", kind).clicked() {
+            out.push(Cmd::Mark {
+                number: search.number,
+                chunk: None,
+            });
+        }
+        if marked {
+            widgets::muted(ui, "Noted. Press again to take it back.");
+        }
+    });
+}
+
+/// "This is it", under each result.
+fn this_is_it(ui: &mut egui::Ui, view: &View, hit: &Hit, out: &mut Vec<Cmd>) {
+    let search = &view.search;
+    if search.number == 0 {
+        return;
+    }
+    widgets::row(ui, |ui| {
+        let marked = search.marked == Some(Some(hit.chunk_id));
+        let kind = if marked {
+            Kind::Primary
+        } else {
+            Kind::Secondary
+        };
+        if widgets::button(ui, "This is it", kind).clicked() {
+            out.push(Cmd::Mark {
+                number: search.number,
+                chunk: Some(hit.chunk_id),
+            });
+        }
+        if marked {
+            widgets::muted(ui, "Noted. Press again to take it back.");
+        }
+    });
+}
+
+fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let top = ui.cursor().top();
     widgets::card(ui, |ui| {
@@ -545,6 +597,7 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit) {
                 st.expanded.insert(hit.chunk_id);
             }
         }
+        this_is_it(ui, view, hit, out);
     });
     if st.scroll_to == Some(i) {
         st.scroll_to = None;

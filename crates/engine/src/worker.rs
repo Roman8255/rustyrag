@@ -1,10 +1,17 @@
 use super::*;
+use rustyrag_store::Counter;
+use std::time::Instant;
+
+mod stats;
+use stats::{chars, Meter};
 
 pub(crate) enum Msg {
     Cmd(Cmd),
     Progress(String, u64, u64),
     Downloaded(String, Result<(), String>),
     Changed,
+    /// Characters an answer read and wrote.
+    Answered(u64, u64),
 }
 
 /// Passages handed to a model at once: small, so a search never waits long.
@@ -37,6 +44,7 @@ struct Worker {
     reranker: Option<(String, Box<dyn Reranker>)>,
     /// Number of the answer being written; anything older stops.
     answering: Arc<AtomicU64>,
+    meter: Meter,
 }
 
 /// When a file was last written, in milliseconds.
@@ -76,6 +84,7 @@ pub(crate) fn start(
         answerer: Arc::new(Mutex::new(None)),
         reranker: None,
         answering: Arc::new(AtomicU64::new(0)),
+        meter: Meter::default(),
     };
     // files whose reading was interrupted last time
     for d in w.store.documents(&[])? {
@@ -162,6 +171,14 @@ impl Worker {
                 }
             }
             Msg::Changed => {}
+            Msg::Answered(read, written) => {
+                self.tally(Counter::AnswerRead, read);
+                self.tally(Counter::AnswerWritten, written);
+                // one that failed or was stopped before any text is not a written answer
+                if written > 0 {
+                    self.tally(Counter::Answers, 1);
+                }
+            }
         }
     }
 
@@ -236,6 +253,9 @@ impl Worker {
                     eprintln!("could not forget: {e}");
                 }
             }
+            Cmd::LoadStats => self.load_stats(),
+            Cmd::ForgetStats => self.forget_stats(),
+            Cmd::Mark { number, chunk } => self.mark(number, chunk),
             Cmd::CheckFiles => {
                 self.check_files();
             }
@@ -569,11 +589,19 @@ impl Worker {
             .iter()
             .map(|(id, pieces)| (*id, next.by_ref().take(pieces.len()).flatten().collect()))
             .collect();
-        self.store.put_vectors(model, &joined)
+        self.store.put_vectors(model, &joined)?;
+        if let Some((_, v)) = joined.first() {
+            let dim = v.len() / batch[0].1.len().max(1);
+            self.store.set_model_dim(model, dim)?;
+        }
+        self.tally(Counter::Indexed, chars(texts.iter().map(String::as_str)));
+        Ok(())
     }
 
     fn search(&mut self, query: String, models: Vec<String>, words: bool, finished: bool) {
-        self.answering.fetch_add(1, Ordering::SeqCst);
+        let number = self.answering.fetch_add(1, Ordering::SeqCst) + 1;
+        let started = Instant::now();
+        self.meter.sorted = false;
         let query = query.trim().to_string();
         if query.is_empty() {
             lock(&self.view).search = SearchState::default();
@@ -668,6 +696,7 @@ impl Worker {
             }
         }
         hits.truncate(wanted);
+        self.note_search(number, started.elapsed(), finished, &hits);
         lock(&self.view).search = SearchState {
             query,
             searching: false,
@@ -676,6 +705,8 @@ impl Worker {
             used,
             partial,
             answer: None,
+            number,
+            marked: None,
         };
     }
 
@@ -691,9 +722,13 @@ impl Worker {
 
     fn query_vector(&mut self, model: &str, query: &str) -> anyhow::Result<Vec<f32>> {
         if let Some(v) = self.store.query_vector(model, query)? {
+            // a library indexed before vectors were counted learns their size here
+            let _ = self.store.set_model_dim(model, v.len());
             return Ok(v);
         }
         let v = self.embedder(model)?.embed_query(query)?;
+        let _ = self.store.set_model_dim(model, v.len());
+        self.tally(Counter::Question, chars([query]));
         if let Err(e) = self.store.keep_query_vector(model, query, &v) {
             eprintln!("could not keep the search: {e}");
         }
@@ -749,6 +784,11 @@ impl Worker {
                 return Ok(());
             };
             scores.extend(model.scores(question, part)?);
+            // the sorting model reads the question again with every passage
+            let read =
+                chars(part.iter().map(String::as_str)) + chars([question]) * part.len() as u64;
+            self.meter.sorted = true;
+            self.tally(Counter::Sorting, read);
         }
         anyhow::ensure!(
             scores.len() == hits.len(),
@@ -811,13 +851,18 @@ impl Worker {
             }
             if let Some((_, answerer)) = slot.as_mut() {
                 if live() {
+                    let mut written = 0;
                     let r = answerer.answer(&question, &hits, &mut |piece| {
+                        written += chars([piece]);
                         change(&mut |a| a.text.push_str(piece));
                         live()
                     });
                     if let Err(e) = r {
                         change(&mut |a| a.error = Some(e.to_string()));
                     }
+                    let read =
+                        chars(hits.iter().map(|h| h.text.as_str())) + chars([question.as_str()]);
+                    let _ = tx.send(Msg::Answered(read, written));
                 }
             }
             change(&mut |a| a.done = true);
