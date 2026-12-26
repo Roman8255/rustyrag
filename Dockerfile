@@ -20,7 +20,7 @@ RUN if [ "$GPU" = 1 ]; then features="--features vulkan"; elif [ "$LLM" = 1 ]; t
 FROM debian:trixie-slim AS runtime
 ARG GPU=0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3t64 libstdc++6 libgomp1 \
-    && if [ "$GPU" = 1 ]; then apt-get install -y --no-install-recommends libvulkan1 libegl1; fi \
+    && if [ "$GPU" = 1 ]; then apt-get install -y --no-install-recommends libvulkan1 libegl1 libxext6; fi \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin rustyrag \
     && install -d -o rustyrag -g rustyrag -m 0700 /data
