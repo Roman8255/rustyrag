@@ -497,7 +497,7 @@ pub fn pieces(opening: &str, text: &str) -> Vec<String> {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(PIECE);
-    let heading = std::env::var("RUSTYRAG_HEADING").map_or(true, |v| v != "0");
+    let heading = std::env::var("RUSTYRAG_HEADING").is_ok_and(|v| v == "1");
     let mut parts: Vec<String> = Vec::new();
     let mut part = String::new();
     for sentence in text.split_inclusive(['\n', '.', '!', '?']) {
