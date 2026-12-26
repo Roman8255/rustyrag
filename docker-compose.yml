@@ -1,0 +1,23 @@
+# RustyRag in Docker, reachable from this computer only: http://127.0.0.1:4280
+#   RUSTYRAG_PASSWORD='choose a password' docker compose up -d --build
+# Sign in with any user name and that password. Documents and models are kept in the volume `data`.
+name: rustyrag
+services:
+  rustyrag:
+    build:
+      context: .
+      args:
+        LLM: ${RUSTYRAG_LLM:-1}
+    image: rustyrag:local
+    environment:
+      RUSTYRAG_PASSWORD: ${RUSTYRAG_PASSWORD:?set RUSTYRAG_PASSWORD to a password of your own}
+      RUSTYRAG_MAX_UPLOAD_MB: ${RUSTYRAG_MAX_UPLOAD_MB:-100}
+    ports: ["127.0.0.1:4280:4280"]
+    volumes: ["data:/data"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
+volumes:
+  data:
