@@ -46,7 +46,11 @@ impl Gguf {
     /// borrows its model, so both live on a thread of their own.
     fn load(model: &Model, folder: &Path, pooling: LlamaPoolingType) -> anyhow::Result<Gguf> {
         let file = model.files.first().context("the model has no file")?;
-        let layers = if cfg!(target_os = "macos") { 1000 } else { 0 };
+        let layers = if cfg!(any(target_os = "macos", feature = "vulkan")) {
+            1000
+        } else {
+            0
+        };
         let params = LlamaModelParams::default().with_n_gpu_layers(layers);
         let model = Arc::new(LlamaModel::load_from_file(
             backend()?,

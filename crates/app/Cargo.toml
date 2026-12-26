@@ -25,3 +25,4 @@ default = ["gui", "llm"]
 # The desktop window. Leave it out to build the small web server (`--serve`).
 gui = ["dep:eframe", "dep:egui", "dep:rfd", "dep:image"]
 llm = ["rustyrag-models/llm"]
+vulkan = ["llm", "rustyrag-models/vulkan"]

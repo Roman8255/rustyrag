@@ -20,6 +20,8 @@ ureq = "3.6.0"
 default = ["llm"]
 # Built-in answering model (llama.cpp). Needs cmake to build.
 llm = ["dep:llama-cpp-2"]
+# The llama.cpp models on a graphics card through Vulkan (Linux). Needs the Vulkan headers.
+vulkan = ["llm", "llama-cpp-2/vulkan"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 llama-cpp-2 = { version = "0.1.161", optional = true, features = ["metal"] }

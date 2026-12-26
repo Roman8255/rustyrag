@@ -46,7 +46,11 @@ struct Local {
 pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Answerer>> {
     let file = model.files.first().context("the model has no file")?;
     // on a Mac every layer goes to the graphics chip; elsewhere the processor does the work
-    let layers = if cfg!(target_os = "macos") { 1000 } else { 0 };
+    let layers = if cfg!(any(target_os = "macos", feature = "vulkan")) {
+        1000
+    } else {
+        0
+    };
     let params = LlamaModelParams::default().with_n_gpu_layers(layers);
     let loaded = LlamaModel::load_from_file(backend()?, folder.join(file.name()), &params)?;
     Ok(Box::new(Local {

@@ -64,7 +64,7 @@ const TEXT = {
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
     ask_here: 'Čo hľadáte? Napríklad: výpovedná lehota', search_by: 'Hľadať podľa:', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
-    not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
+    best_title: 'Toto som našiel vo vašich dokumentoch', show_in_text: 'Ukázať v texte', not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
     drop_here: 'Sem pretiahnite súbory', kinds: 'PDF, Word, Excel, CSV a textové súbory', choose: 'Vybrať súbory',
     uploading: 'Nahrávam', uploaded: 'Nahraté', too_big: 'Súbor je príliš veľký.', bad_kind: 'Tento druh súboru sa nedá čítať.', failed: 'Nepodarilo sa.',
     empty: 'Zatiaľ tu nie sú žiadne dokumenty.', remove: 'Odstrániť', retry: 'Skúsiť znova', sure: 'Naozaj odstrániť?',
@@ -137,7 +137,7 @@ const TEXT = {
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
     ask_here: 'What are you looking for? For example: notice period', search_by: 'Search by:', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
-    not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
+    best_title: 'This is what your documents say', show_in_text: 'Show in the passage', not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
     drop_here: 'Drop files here', kinds: 'PDF, Word, Excel, CSV and text files', choose: 'Choose files',
     uploading: 'Uploading', uploaded: 'Uploaded', too_big: 'The file is too big.', bad_kind: 'This kind of file cannot be read.', failed: 'That did not work.',
     empty: 'There are no documents yet.', remove: 'Remove', retry: 'Try again', sure: 'Really remove?',
@@ -268,6 +268,7 @@ function drawSearch() {
   $('not-here-noted').hidden = !gone;
 
   if (!changed('hits', [s.number, s.marked, s.hits, s.hits.map((h) => h.found_by.map(modelName))])) return;
+  drawBest(s);
   $('hits').replaceChildren(...s.hits.map((h, i) => {
     const card = el('article', null, 'card');
     const head = el('div', null, 'row');
@@ -291,6 +292,21 @@ function passage(h) {
   if (at < 0) { p.textContent = h.text; return p; }
   p.append(h.text.slice(0, at), el('mark', h.focus), h.text.slice(at + h.focus.length));
   return p;
+}
+
+// the three closest sentences, the documents' own words, as the answer itself
+function drawBest(s) {
+  const seen = new Set();
+  const best = s.hits.map((h, i) => [h, i]).filter(([h]) => h.focus && !seen.has(h.focus) && seen.add(h.focus)).slice(0, 3);
+  const cards = best.map(([h, i], place) => {
+    const card = el('div', null, place ? 'card best' : 'card best first');
+    const from = el('div', null, 'row');
+    from.append(el('span', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'muted grow'));
+    from.append(button(t('show_in_text'), () => $('hits').children[i].scrollIntoView({ behavior: 'smooth' })));
+    card.append(el('p', h.focus, 'sentence'), from);
+    return card;
+  });
+  $('best').replaceChildren(...(cards.length ? [el('h2', t('best_title')), ...cards] : []));
 }
 
 function statusOf(s) {
