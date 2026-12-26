@@ -1,0 +1,134 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Text of one page (PDF) or sheet (spreadsheet) of a file.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Page {
+    /// 1-based page number; `None` where the format has no pages.
+    pub number: Option<u32>,
+    /// Sheet name and the like.
+    pub label: Option<String>,
+    pub text: String,
+}
+
+/// A piece of a page that is searched and quoted as one.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Chunk {
+    pub page: Option<u32>,
+    pub label: Option<String>,
+    pub text: String,
+}
+
+/// Why a file could not be taken in. The window turns each into a plain sentence.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Problem {
+    Unsupported,
+    /// A scan or picture: there is no text to search.
+    NoText,
+    Missing,
+    /// Password protected or damaged; the string is the technical reason.
+    Unreadable(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DocStatus {
+    Waiting,
+    Reading,
+    /// Text is stored (word search works), meaning search is being prepared.
+    Indexing { done: u32, total: u32 },
+    Ready,
+    Failed(Problem),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Document {
+    pub id: i64,
+    pub name: String,
+    /// The copy kept inside the library folder.
+    pub path: PathBuf,
+    pub size: u64,
+    /// Unix seconds.
+    pub added: i64,
+    pub chunks: u32,
+    pub status: DocStatus,
+}
+
+/// One found passage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hit {
+    pub chunk_id: i64,
+    pub doc_id: i64,
+    pub doc_name: String,
+    pub page: Option<u32>,
+    pub label: Option<String>,
+    pub text: String,
+    /// Reciprocal rank fusion score: only its order means anything.
+    pub score: f32,
+    /// Which lists found it: model ids, and [`WORDS`].
+    pub found_by: Vec<String>,
+}
+
+/// The name of the plain word search in [`Hit::found_by`].
+pub const WORDS: &str = "words";
+
+/// Turns text into vectors. Each model adds its own "query:" / "passage:" prefixes.
+/// Vectors have length 1.
+pub trait Embedder: Send {
+    fn id(&self) -> &str;
+    fn dim(&self) -> usize;
+    fn embed_passages(&mut self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>>;
+    fn embed_query(&mut self, text: &str) -> anyhow::Result<Vec<f32>>;
+}
+
+/// Writes an answer from found passages only. It cites them as [1], [2]… in the given order.
+pub trait Answerer: Send {
+    /// `on_text` gets each new piece; returning `false` stops the answer.
+    fn answer(&mut self, question: &str, passages: &[Hit], on_text: &mut dyn FnMut(&str) -> bool) -> anyhow::Result<()>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ModelKind {
+    /// Finds passages by meaning.
+    Search,
+    /// Writes answers.
+    Answer,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModelInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub kind: ModelKind,
+    /// Size of the download.
+    pub size_mb: u32,
+    /// One plain English sentence; it is also the translation key.
+    pub about: &'static str,
+    pub recommended: bool,
+}
+
+/// Everything about models that the engine needs; tests use [`crate::FakeModels`].
+pub trait ModelProvider: Send + Sync {
+    fn catalog(&self) -> Vec<ModelInfo>;
+    fn installed(&self, id: &str) -> bool;
+    /// `progress(done_bytes, total_bytes)`; returning `false` cancels.
+    fn download(&self, id: &str, progress: &mut dyn FnMut(u64, u64) -> bool) -> anyhow::Result<()>;
+    fn remove(&self, id: &str) -> anyhow::Result<()>;
+    fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>>;
+    fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>>;
+}
+
+/// Where the library lives: `RUSTYRAG_DATA`, else the usual place of the system.
+pub fn data_dir() -> PathBuf {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(d) = env("RUSTYRAG_DATA") {
+        return d;
+    }
+    let home = env("HOME").or_else(|| env("USERPROFILE")).unwrap_or_else(|| Path::new(".").into());
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/RustyRag")
+    } else if cfg!(windows) {
+        env("APPDATA").unwrap_or(home).join("RustyRag")
+    } else {
+        env("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")).join("rustyrag")
+    }
+}
