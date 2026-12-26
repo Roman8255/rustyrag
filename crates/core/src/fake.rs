@@ -62,11 +62,28 @@ impl Embedder for FakeEmbedder {
     fn embed_query(&mut self, text: &str) -> anyhow::Result<Vec<f32>> {
         Ok(self.vector(text))
     }
+    // the stand-ins read words, and add a start and an end token as real models do
+    fn passage_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        Ok(words(text) + 2)
+    }
+    fn query_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        Ok(words(text) + 2)
+    }
+    fn text_tokens(&self, text: &str) -> anyhow::Result<u64> {
+        Ok(words(text))
+    }
+}
+
+fn words(text: &str) -> u64 {
+    text.split_whitespace().count() as u64
 }
 
 struct FakeReranker;
 
 impl Reranker for FakeReranker {
+    fn pair_tokens(&self, question: &str, passage: &str) -> anyhow::Result<u64> {
+        Ok(words(question) + words(passage) + 3)
+    }
     fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>> {
         let words: Vec<String> = question
             .to_lowercase()
@@ -83,12 +100,16 @@ impl Reranker for FakeReranker {
     }
 }
 
-struct FakeAnswerer;
+#[derive(Default)]
+struct FakeAnswerer(TokenUse);
 
 impl Answerer for FakeAnswerer {
+    fn used(&self) -> TokenUse {
+        self.0
+    }
     fn answer(
         &mut self,
-        _question: &str,
+        question: &str,
         passages: &[Hit],
         on_text: &mut dyn FnMut(&str) -> bool,
     ) -> anyhow::Result<()> {
@@ -96,7 +117,12 @@ impl Answerer for FakeAnswerer {
             .first()
             .map(|h| h.text.chars().take(120).collect::<String>())
             .unwrap_or_default();
+        self.0 = TokenUse {
+            read: words(question) + passages.iter().map(|h| words(&h.text)).sum::<u64>(),
+            written: 0,
+        };
         for piece in ["Test answer: ", &first, " [1]"] {
+            self.0.written += words(piece);
             if !on_text(piece) {
                 break;
             }
@@ -179,6 +205,6 @@ impl ModelProvider for FakeModels {
     }
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>> {
         anyhow::ensure!(self.installed(id), "model not installed");
-        Ok(Box::new(FakeAnswerer))
+        Ok(Box::<FakeAnswerer>::default())
     }
 }

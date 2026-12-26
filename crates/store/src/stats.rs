@@ -2,7 +2,7 @@
 use super::Store;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension, Transaction};
-use rustyrag_core::stats::{tokens, Day, FileType, Marks, Missed, ModelVectors, Stats};
+use rustyrag_core::stats::{Day, FileType, Marks, Missed, ModelVectors, Stats};
 use rustyrag_core::WORDS;
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ const DAYS: i64 = 14;
 const RECENT: usize = 40;
 const MISSED: i64 = 20;
 
-/// What is added up, in characters ([`Counter::Answers`] counts answers).
+/// What is added up, in tokens ([`Counter::Answers`] counts answers).
 #[derive(Clone, Copy, Debug)]
 pub enum Counter {
     Indexed,
@@ -23,13 +23,14 @@ pub enum Counter {
 }
 
 impl Counter {
+    // other names than the estimates of an earlier version had, which are dropped
     fn key(self) -> &'static str {
         match self {
-            Counter::Indexed => "indexed",
-            Counter::Question => "question",
-            Counter::Sorting => "sorting",
-            Counter::AnswerRead => "answer_read",
-            Counter::AnswerWritten => "answer_written",
+            Counter::Indexed => "indexed_tokens",
+            Counter::Question => "question_tokens",
+            Counter::Sorting => "sorting_tokens",
+            Counter::AnswerRead => "read_tokens",
+            Counter::AnswerWritten => "written_tokens",
             Counter::Answers => "answers",
         }
     }
@@ -55,7 +56,10 @@ pub(crate) fn prepare(tx: &Transaction) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS searches (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, ms INTEGER NOT NULL,
              typed INTEGER NOT NULL, sorted INTEGER NOT NULL, first_by TEXT NOT NULL, question TEXT, mark INTEGER);
          CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS model_dims (model TEXT PRIMARY KEY, dim INTEGER NOT NULL);",
+         CREATE TABLE IF NOT EXISTS model_dims (model TEXT PRIMARY KEY, dim INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS chunk_tokens (chunk INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+             model TEXT NOT NULL, tokens INTEGER NOT NULL);
+         DELETE FROM counters WHERE key IN ('indexed', 'question', 'sorting', 'answer_read', 'answer_written');",
     )?;
     Ok(())
 }
@@ -101,6 +105,30 @@ impl Store {
             "INSERT INTO model_dims (model, dim) VALUES (?1, ?2) ON CONFLICT (model) DO UPDATE SET dim = excluded.dim",
             params![model, int(dim as u64)],
         )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Passages `(chunk_id, text)` whose tokens are not counted yet.
+    pub fn uncounted_passages(&self, limit: usize) -> Result<Vec<(i64, String)>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT id, text FROM chunks WHERE id NOT IN (SELECT chunk FROM chunk_tokens) ORDER BY id LIMIT ?1",
+        )?;
+        let rows = q.query_map([int(limit as u64)], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What `model`'s tokenizer counted for passages; removed passages are passed over.
+    pub fn set_passage_tokens(&mut self, model: &str, counts: &[(i64, u64)]) -> Result<()> {
+        let tx = self.write()?;
+        {
+            let mut put = tx.prepare_cached(
+                "INSERT OR IGNORE INTO chunk_tokens (chunk, model, tokens) SELECT id, ?1, ?3 FROM chunks WHERE id = ?2",
+            )?;
+            for (chunk, n) in counts {
+                put.execute(params![model, chunk, int(*n)])?;
+            }
+        }
         tx.commit()?;
         Ok(())
     }
@@ -168,13 +196,17 @@ impl Store {
             .collect();
         out.types.sort_by_key(|t| std::cmp::Reverse(t.documents));
 
-        let (passages, chars): (i64, i64) = db.query_row(
-            "SELECT count(*), COALESCE(SUM(length(text)), 0) FROM chunks",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+        out.passages =
+            db.query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))? as u64;
+        let mut q = db.prepare_cached(
+            "SELECT model, count(*), SUM(tokens) FROM chunk_tokens GROUP BY model ORDER BY model",
         )?;
-        out.passages = passages as u64;
-        out.stored_tokens = tokens(chars as u64);
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            out.stored_by.push(r.get(0)?);
+            out.stored_counted += r.get::<_, i64>(1)? as u64;
+            out.stored_tokens += r.get::<_, i64>(2)? as u64;
+        }
 
         let mut q = db.prepare_cached(
             "SELECT v.model, count(*), SUM(length(v.vec)), d.dim FROM vectors v
@@ -198,11 +230,11 @@ impl Store {
         while let Some(r) = rows.next()? {
             let value = r.get::<_, i64>(1)? as u64;
             match r.get::<_, String>(0)?.as_str() {
-                "indexed" => out.indexed_tokens = tokens(value),
-                "question" => out.question_tokens = tokens(value),
-                "sorting" => out.sorting_tokens = tokens(value),
-                "answer_read" => out.answer_read_tokens = tokens(value),
-                "answer_written" => out.answer_written_tokens = tokens(value),
+                "indexed_tokens" => out.indexed_tokens = value,
+                "question_tokens" => out.question_tokens = value,
+                "sorting_tokens" => out.sorting_tokens = value,
+                "read_tokens" => out.answer_read_tokens = value,
+                "written_tokens" => out.answer_written_tokens = value,
                 "answers" => out.answers = value,
                 _ => {}
             }

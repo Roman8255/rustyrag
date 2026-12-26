@@ -10,7 +10,7 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaChatTemplate, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
-use rustyrag_core::{Answerer, Hit};
+use rustyrag_core::{Answerer, Hit, TokenUse};
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -40,6 +40,7 @@ fn backend() -> anyhow::Result<&'static LlamaBackend> {
 struct Local {
     model: LlamaModel,
     qwen: bool,
+    used: TokenUse,
 }
 
 pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Answerer>> {
@@ -51,6 +52,7 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Answe
     Ok(Box::new(Local {
         model: loaded,
         qwen: model.id.starts_with("qwen"),
+        used: TokenUse::default(),
     }))
 }
 
@@ -100,12 +102,17 @@ impl Local {
 }
 
 impl Answerer for Local {
+    fn used(&self) -> TokenUse {
+        self.used
+    }
+
     fn answer(
         &mut self,
         question: &str,
         passages: &[Hit],
         on_text: &mut dyn FnMut(&str) -> bool,
     ) -> anyhow::Result<()> {
+        self.used = TokenUse::default();
         let tokens = self.prompt(question, passages)?;
         // made anew for each answer, so its memory is freed in between
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32;
@@ -135,6 +142,7 @@ impl Answerer for Local {
                 position += 1;
             }
             context.decode(&mut batch)?;
+            self.used.read += chunk.len() as u64;
         }
 
         let seed = std::time::SystemTime::now()
@@ -153,6 +161,7 @@ impl Answerer for Local {
             if self.model.vocab().is_eog(token) {
                 break;
             }
+            self.used.written += 1;
             let piece = text.push(&self.model.vocab().token_to_piece(token, false, None));
             if !on_text(&piece) {
                 return Ok(());

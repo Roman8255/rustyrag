@@ -69,6 +69,12 @@ fn some_stats() -> Stats {
             FileType::default(),
         ],
         passages: 50_000,
+        stored_tokens: 1_234_567,
+        stored_counted: 40_000,
+        stored_by: vec![FAKE_EMBED_A.into()],
+        indexed_tokens: 2_000_000,
+        question_tokens: 300,
+        sorting_tokens: 40_000,
         models: vec![vectors(FAKE_EMBED_A, Some(90_000)), vectors("gone", None)],
         searches: 40,
         sorted: 30,
@@ -415,9 +421,10 @@ fn a_result_can_be_marked_and_statistics_erased_only_after_a_yes() {
         "{out:?}"
     );
 
-    view.stats = Some(std::sync::Arc::new(Stats::default()));
+    view.stats = Some(std::sync::Arc::new(some_stats()));
     let mut w = Window::new(view);
     w.st.page = Page::Analytics;
+    w.height = 3000.0;
     w.frame(vec![]);
     w.frame(vec![]);
     assert!(w.click("Erase all statistics").is_empty());
@@ -569,4 +576,15 @@ fn settings_offer_every_model_and_tidying_up() {
     assert!(matches!(&out[..], [Cmd::ForgetHistory]), "{out:?}");
     let out = w.click("Prepare all documents again");
     assert!(matches!(&out[..], [Cmd::Reindex]), "{out:?}");
+}
+
+#[test]
+fn analytics_without_data_says_what_to_do() {
+    let mut view = full();
+    view.stats = Some(std::sync::Arc::new(Stats::default()));
+    let mut w = Window::new(view);
+    w.st.page = Page::Analytics;
+    w.frame(vec![]);
+    w.click("Add documents");
+    assert_eq!(w.st.page, Page::Documents);
 }

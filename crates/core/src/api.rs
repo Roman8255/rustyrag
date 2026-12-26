@@ -81,6 +81,13 @@ pub trait Embedder: Send {
     fn dim(&self) -> usize;
     fn embed_passages(&mut self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>>;
     fn embed_query(&mut self, text: &str) -> anyhow::Result<Vec<f32>>;
+    /// Tokens the model reads for this text as a passage: counted by its own tokenizer, with its
+    /// prefix and special tokens, and cut at the longest input it takes.
+    fn passage_tokens(&self, text: &str) -> anyhow::Result<u64>;
+    /// The same for a question.
+    fn query_tokens(&self, text: &str) -> anyhow::Result<u64>;
+    /// Tokens of the whole text alone, as this model splits it: no special tokens, not cut.
+    fn text_tokens(&self, text: &str) -> anyhow::Result<u64>;
 }
 
 /// Reads the question together with each found passage and says how well they fit. Much more
@@ -88,6 +95,8 @@ pub trait Embedder: Send {
 pub trait Reranker: Send {
     /// One score per passage, higher is better.
     fn scores(&mut self, question: &str, passages: &[String]) -> anyhow::Result<Vec<f32>>;
+    /// Tokens the model reads for one question and passage together.
+    fn pair_tokens(&self, question: &str, passage: &str) -> anyhow::Result<u64>;
 }
 
 /// Writes an answer from found passages only. It cites them as [1], [2]… in the given order.
@@ -99,6 +108,14 @@ pub trait Answerer: Send {
         passages: &[Hit],
         on_text: &mut dyn FnMut(&str) -> bool,
     ) -> anyhow::Result<()>;
+    /// What the last [`Answerer::answer`] read and wrote, also when it was stopped or failed.
+    fn used(&self) -> TokenUse;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUse {
+    pub read: u64,
+    pub written: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

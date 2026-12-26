@@ -2,7 +2,7 @@
 //! The window and the web server only send [`Cmd`]s and read [`View`].
 use rustyrag_core::{
     Answerer, DocStatus, Document, Embedder, Hit, ModelInfo, ModelKind, ModelProvider, Problem,
-    Reranker, Settings, WORDS,
+    Reranker, Settings, TokenUse, WORDS,
 };
 use rustyrag_store::Store;
 use sha2::{Digest, Sha256};

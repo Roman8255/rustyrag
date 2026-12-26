@@ -3703,6 +3703,7 @@ dependencies = [
  "llama-cpp-2",
  "rustyrag-core",
  "sha2 0.11.3",
+ "tokenizers",
  "ureq",
 ]
 
