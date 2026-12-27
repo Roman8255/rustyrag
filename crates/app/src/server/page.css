@@ -73,6 +73,7 @@ progress { width: 160px; accent-color: var(--blue); }
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
 .cards .card { margin: 0; min-width: 0; }
 .card h2 { margin-top: 0; }
+#meaning progress { width: 100%; }
 @media (max-width: 1000px) { .cards { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bars { display: grid; grid-template-columns: fit-content(55%) minmax(0, 1fr); gap: 4px 10px; align-items: center; overflow-wrap: anywhere; font-size: 14px; }

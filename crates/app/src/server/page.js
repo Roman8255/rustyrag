@@ -71,7 +71,7 @@ const TEXT = {
     waiting: 'Čaká', reading: 'Číta sa', preparing: 'Pripravuje sa', ready: 'Pripravený',
     no_text: 'Neobsahuje text (sken alebo obrázok).', missing: 'Súbor chýba.', unreadable: 'Nedá sa otvoriť (heslo alebo poškodený súbor).',
     models_hint: 'Modely sa stiahnu raz a potom fungujú bez internetu.', download: 'Stiahnuť', cancel: 'Zrušiť', installed: 'Stiahnutý',
-    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', rerank_kind: 'poradie', 'Starting the model': 'Spúšťam model', 'Turning your question into numbers (embedding)': 'Prevádzam otázku na čísla (embedding)', 'Searching the library': 'Hľadám v databáze', 'Reading the best finds again': 'Ešte raz čítam najlepšie nálezy', queue_title: 'Pripravené súbory:', queue_now: 'Teraz:', queue_next: 'Potom:', answer_kind: 'odpovede',
+    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', rerank_kind: 'poradie', 'Starting the model': 'Spúšťam model', 'Turning your question into numbers (embedding)': 'Prevádzam otázku na čísla (embedding)', 'Searching the library': 'Hľadám v databáze', 'Reading the best finds again': 'Ešte raz čítam najlepšie nálezy', queue_title: 'Pripravené súbory:', meaning_title: 'Pripravuje sa hľadanie podľa významu:', meaning_words: 'Hľadanie podľa slov už funguje v prečítaných súboroch.', queue_now: 'Teraz:', queue_next: 'Potom:', answer_kind: 'odpovede',
     theme: 'Vzhľad', system: 'Podľa systému', light: 'Svetlý', dark: 'Tmavý', results: 'Počet výsledkov',
     answer_model: 'Model na odpovede', none: 'žiadny', search_models: 'Modely na vyhľadávanie', lost: 'Spojenie so serverom sa prerušilo.',
   },
@@ -144,7 +144,7 @@ const TEXT = {
     waiting: 'Waiting', reading: 'Reading', preparing: 'Preparing', ready: 'Ready',
     no_text: 'No text inside (a scan or picture).', missing: 'The file is missing.', unreadable: 'Cannot be opened (password or damaged).',
     models_hint: 'Models are downloaded once and then work without internet.', download: 'Download', cancel: 'Cancel', installed: 'Downloaded',
-    recommended: 'Recommended', search_kind: 'search', rerank_kind: 'order', 'Starting the model': 'Starting the model', 'Turning your question into numbers (embedding)': 'Turning your question into numbers (embedding)', 'Searching the library': 'Searching the library', 'Reading the best finds again': 'Reading the best finds again', queue_title: 'Files ready:', queue_now: 'Now:', queue_next: 'Next:', answer_kind: 'answers',
+    recommended: 'Recommended', search_kind: 'search', rerank_kind: 'order', 'Starting the model': 'Starting the model', 'Turning your question into numbers (embedding)': 'Turning your question into numbers (embedding)', 'Searching the library': 'Searching the library', 'Reading the best finds again': 'Reading the best finds again', queue_title: 'Files ready:', meaning_title: 'Preparing search by meaning:', meaning_words: 'Search by words already works for files that have been read.', queue_now: 'Now:', queue_next: 'Next:', answer_kind: 'answers',
     theme: 'Appearance', system: 'As the system', light: 'Light', dark: 'Dark', results: 'Number of results',
     answer_model: 'Model for answers', none: 'none', search_models: 'Models for search', lost: 'The connection to the server was lost.',
   },
@@ -228,6 +228,15 @@ function drawFilters() {
   const list = usable().map((m) => [m.id, m.name]).concat([['words', t('words')]]);
   if (!changed('filters', list)) return;
   $('filters').replaceChildren(...list.map(([id, name]) => checkbox(name, !off.has(id), (on) => (on ? off.delete(id) : off.add(id)))));
+}
+
+function drawMeaning() {
+  let done = 0, total = 0;
+  for (const m of view.models) if (m.kind === 'Search' && !m.error) { done += m.indexed[0]; total += m.indexed[1]; }
+  $('meaning').hidden = !view.busy || done >= total;
+  if ($('meaning').hidden) return;
+  $('meaning-title').textContent = t('meaning_title') + ' ' + Math.floor(done * 100 / total) + ' %';
+  $('meaning-bar').value = done / total;
 }
 
 function drawQueue() {
@@ -402,6 +411,7 @@ async function refresh() {
     view = await reply.json();
     draw();
     drawQueue();
+    drawMeaning();
     fast = view.busy || view.search.searching || (view.search.answer && !view.search.answer.done);
   } catch (e) {
     $('notice').hidden = false;

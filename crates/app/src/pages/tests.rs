@@ -599,3 +599,35 @@ fn analytics_without_data_says_what_to_do() {
     w.click("Add documents");
     assert_eq!(w.st.page, Page::Documents);
 }
+
+#[test]
+fn the_top_bar_counts_all_search_models() {
+    let mut view = views()
+        .into_iter()
+        .map(|v| v.1)
+        .find(|v| {
+            v.models
+                .iter()
+                .filter(|m| m.info.kind == rustyrag_core::ModelKind::Search)
+                .count()
+                > 1
+        })
+        .unwrap();
+    view.busy = true;
+    let search: Vec<_> = view
+        .models
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.info.kind == rustyrag_core::ModelKind::Search)
+        .map(|(i, _)| i)
+        .collect();
+    for m in &mut view.models {
+        m.indexed = (0, 0);
+        m.error = None;
+    }
+    view.models[search[0]].indexed = (100, 100);
+    view.models[search[1]].indexed = (0, 100);
+    assert_eq!(meaning_progress(&view), Some(0.5));
+    view.models[search[1]].indexed = (100, 100);
+    assert_eq!(meaning_progress(&view), None);
+}

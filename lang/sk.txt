@@ -257,3 +257,5 @@ Normal => Bežne
 Careful => Dôkladne
 This is what your documents say => Toto som našiel vo vašich dokumentoch
 Show in the passage => Ukázať v texte
+Preparing search by meaning: {} % => Pripravuje sa hľadanie podľa významu: {} %
+Search by words already works for files that have been read. => Hľadanie podľa slov už funguje v prečítaných súboroch.

@@ -122,6 +122,47 @@ pub fn in_use(view: &View) -> Vec<&ModelState> {
         .collect()
 }
 
+/// How much of the whole library is ready for search by meaning, in all models together,
+/// while it is being prepared; `None` when there is nothing left to do.
+pub fn meaning_progress(view: &View) -> Option<f32> {
+    if !view.busy {
+        return None;
+    }
+    let (done, total) = view
+        .models
+        .iter()
+        .filter(|m| m.info.kind == ModelKind::Search && m.error.is_none())
+        .fold((0u64, 0u64), |(d, t), m| {
+            (d + u64::from(m.indexed.0), t + u64::from(m.indexed.1))
+        });
+    (done < total).then(|| done as f32 / total as f32)
+}
+
+/// The bar at the top of every page.
+fn meaning_bar(ui: &mut egui::Ui, view: &View) {
+    let Some(done) = meaning_progress(view) else {
+        return;
+    };
+    let p = pal(ui);
+    widgets::tinted(ui, p.blue_soft, p.blue_soft, |ui| {
+        let percent = ((done * 100.0) as u32).to_string();
+        ui.label(
+            widgets::raw(
+                crate::i18n::trf("Preparing search by meaning: {} %", &[&percent]),
+                16.0,
+                p.ink,
+            )
+            .strong(),
+        );
+        widgets::progress(ui, done);
+        ui.label(widgets::raw(
+            crate::i18n::tr("Search by words already works for files that have been read."),
+            13.0,
+            p.ink2,
+        ));
+    });
+}
+
 /// The search for `query` with the filter of the window.
 pub fn search_cmd(view: &View, st: &UiState, query: String) -> Cmd {
     let models: Vec<String> = in_use(view)
@@ -398,6 +439,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
                     ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 12.0;
                     ui.add_space(26.0);
+                    meaning_bar(ui, view);
                     match st.page {
                         Page::Search => search::show(ui, view, st, out),
                         Page::Documents => documents::show(ui, view, st, out),
