@@ -21,16 +21,6 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     if let Some(q) = &view.queue {
         queue(ui, q);
     }
-    // the next step, as soon as at least word search can find something
-    if view
-        .documents
-        .iter()
-        .any(|d| matches!(d.status, DocStatus::Ready | DocStatus::Indexing { .. }))
-        && widgets::icon_button(ui, Icon::Search, "Search your documents", Kind::Primary).clicked()
-    {
-        st.page = super::Page::Search;
-    }
-
     if super::in_use(view).iter().any(|m| m.error.is_some()) {
         super::warning(ui, crate::i18n::tr("Search by meaning could not be prepared. Search by words still works. See the Models page."));
     }
@@ -39,7 +29,6 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         .iter()
         .filter(|d| matches!(d.status, DocStatus::Failed(_)))
         .count();
-    ui.add_space(4.0);
     let mut line = crate::i18n::trf(
         "Documents in your library: {}",
         &[&view.documents.len().to_string()],
@@ -50,7 +39,22 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
             crate::i18n::trf("need your attention: {}", &[&failed.to_string()])
         );
     }
-    ui.label(widgets::raw(line, 16.5, p.ink).strong());
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        // the next step, as soon as at least word search can find something
+        if view
+            .documents
+            .iter()
+            .any(|d| matches!(d.status, DocStatus::Ready | DocStatus::Indexing { .. }))
+            && widgets::icon_button(ui, Icon::Search, "Search your documents", Kind::Primary)
+                .clicked()
+        {
+            st.page = super::Page::Search;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(widgets::raw(line, 16.5, p.ink).strong());
+        });
+    });
     // problems first: they are what she has to do something about
     let (bad, good): (Vec<_>, Vec<_>) = view
         .documents
