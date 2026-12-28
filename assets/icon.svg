@@ -1,19 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2b2e36"/>
-      <stop offset="1" stop-color="#14161a"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb23f"/>
+      <stop offset="0.5" stop-color="#f2621f"/>
+      <stop offset="1" stop-color="#a3200f"/>
     </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.3"/>
+    <radialGradient id="glow" cx="0.3" cy="0.2" r="0.8">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b4258"/>
+      <stop offset="1" stop-color="#141826"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#3a0b00" flood-opacity="0.38"/>
     </filter>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#shadow)"/>
-  <path d="M308 258h264l128 128v340a40 40 0 0 1-40 40H308a40 40 0 0 1-40-40V298a40 40 0 0 1 40-40z" fill="#ffffff"/>
-  <path d="M572 258v88a40 40 0 0 0 40 40h88z" fill="#c9d0dc"/>
-  <g stroke="#c9d0dc" stroke-width="30" stroke-linecap="round">
-    <path d="M340 410h170M340 488h250M340 566h130"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+  <g transform="rotate(-9 440 480)" filter="url(#shadow)">
+    <path d="M286 236h230l130 130v350a44 44 0 0 1-44 44H286a44 44 0 0 1-44-44V280a44 44 0 0 1 44-44z" fill="#fffaf5"/>
+    <path d="M516 236v92a38 38 0 0 0 38 38h92z" fill="#ffd3b0"/>
+    <g stroke="#f0b58c" stroke-width="30" stroke-linecap="round">
+      <path d="M312 390h150M312 470h250M312 550h120M312 630h90"/>
+    </g>
   </g>
-  <circle cx="610" cy="640" r="118" fill="#e6f0ff" stroke="#006fff" stroke-width="54"/>
-  <path d="M698 728l82 82" stroke="#006fff" stroke-width="64" stroke-linecap="round"/>
+  <g filter="url(#shadow)">
+    <path d="M696 704l98 98" stroke="#1b2031" stroke-width="84" stroke-linecap="round"/>
+    <circle cx="590" cy="598" r="160" fill="url(#glass)" stroke="#fff" stroke-width="46"/>
+  </g>
+  <path d="M590 502c12 62 34 84 96 96-62 12-84 34-96 96-12-62-34-84-96-96 62-12 84-34 96-96z" fill="#ffd27a"/>
+  <path d="M494 540a112 112 0 0 1 48-48" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="20" stroke-linecap="round"/>
 </svg>

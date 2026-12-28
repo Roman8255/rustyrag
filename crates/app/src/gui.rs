@@ -55,6 +55,10 @@ pub fn run(args: &[String], dir: PathBuf, models: Arc<dyn ModelProvider>) -> any
         .with_min_inner_size([900.0, 620.0])
         .with_title("RustyRag")
         .with_drag_and_drop(true);
+    // the dock and the window switcher, also when the program runs outside an app bundle
+    if let Some(icon) = icon() {
+        vb = vb.with_icon(icon);
+    }
     if shot.is_some() {
         vb = vb.with_active(false);
     }
@@ -125,18 +129,37 @@ pub fn shell(ui: &mut egui::Ui, view: &View, st: &mut UiState) -> Vec<Cmd> {
     out
 }
 
+/// The picture of the program, the same one everywhere.
+fn icon() -> Option<egui::IconData> {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).ok()
+}
+
+/// The icon as a picture for the rail; decoded once.
+fn logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("logo");
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let i = icon()?;
+    let image =
+        egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba);
+    let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+    let texture = ctx.load_texture("logo", image, smooth);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
+}
+
 fn rail(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
     let p = pal(ui);
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-        ui.painter().rect_filled(r, 10.0, p.blue);
-        icons::draw(
-            ui.painter(),
-            Icon::Search,
-            r.shrink(8.0),
-            egui::Color32::WHITE,
-        );
+        if let Some(logo) = logo(ui.ctx()) {
+            // the drawing leaves a margin around the tile, as the dock expects
+            let tile = egui::Rect::from_min_max(egui::pos2(0.09, 0.09), egui::pos2(0.91, 0.91));
+            ui.painter()
+                .image(logo.id(), r.expand(2.0), tile, egui::Color32::WHITE);
+        }
         ui.label(widgets::raw("RustyRag", 21.0, p.ink).strong());
     });
     ui.add_space(18.0);

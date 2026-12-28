@@ -12,6 +12,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY lang ./lang
+COPY assets/icon.png ./assets/
 ENV CARGO_INCREMENTAL=0
 RUN if [ "$GPU" = 1 ]; then features="--features vulkan"; elif [ "$LLM" = 1 ]; then features="--features llm"; else features=""; fi; \
     cargo build --locked --release -p rustyrag --no-default-features $features \

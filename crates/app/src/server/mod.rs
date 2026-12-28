@@ -27,6 +27,7 @@ const PAGE: &str = include_str!("page.html");
 const SCRIPT: &str = include_str!("page.js");
 const STATS: &str = include_str!("stats.js");
 const STYLE: &str = include_str!("page.css");
+const ICON: &[u8] = include_bytes!("../../../../assets/icon.png");
 const SLOVAK: &str = include_str!("../../../../lang/sk.txt");
 
 /// Everything a request handler needs.
@@ -262,6 +263,7 @@ fn route(app: &App, request: &mut Request) -> Reply {
                 app.engine.send(Cmd::LoadStats);
                 Reply::json(200, &json!(app.engine.view().stats.as_deref()))
             }
+            "/icon.png" => Reply::new(200, "image/png", ICON),
             "/page.css" => Reply::new(200, "text/css; charset=utf-8", STYLE),
             "/api/view" => Reply::json(200, &view_json(&app.engine.view(), app.max_upload)),
             "/api/lang" => Reply::json(200, &slovak()),
