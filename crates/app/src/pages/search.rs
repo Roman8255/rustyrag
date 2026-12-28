@@ -16,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     let p = pal(ui);
     widgets::title(ui, "What are you looking for?");
     search_box(ui, view, st, out);
-    filters(ui, view, st, out);
+    toolbar(ui, view, st, out);
 
     let search = &view.search;
     let unread = view
@@ -244,6 +244,88 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
     }
 }
 
+/// A button with a small triangle: something drops down from it.
+fn drop_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    // room at the end for the triangle, which the font does not have as a letter
+    let button = widgets::button_raw(ui, &format!("{text}      "), Kind::Secondary);
+    let tip = button.rect.right_center() - egui::vec2(18.0, 0.0);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            tip + egui::vec2(-5.0, -2.5),
+            tip + egui::vec2(5.0, -2.5),
+            tip + egui::vec2(0.0, 3.5),
+        ],
+        pal(ui).ink2,
+        egui::Stroke::NONE,
+    ));
+    button
+}
+
+/// The list under a button, a little apart from it.
+fn menu(button: &egui::Response, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::menu(button).gap(8.0).width(width).show(|ui| {
+        ui.set_min_width(width);
+        add(ui);
+    });
+}
+
+/// How many results can be picked right beside the search box.
+const COUNTS: [usize; 5] = [5, 8, 12, 20, 30];
+
+/// The line under the search box: how to search, how much to show, and what was found.
+fn toolbar(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
+    let p = pal(ui);
+    let mut new = view.settings.clone();
+    widgets::row(ui, |ui| {
+        filters(ui, view, st, out);
+
+        let text = crate::i18n::trf("Show: {}", &[&new.results.to_string()]);
+        menu(&drop_button(ui, &text), 120.0, |ui| {
+            for n in COUNTS {
+                if ui
+                    .selectable_label(new.results == n, n.to_string())
+                    .clicked()
+                {
+                    new.results = n;
+                }
+            }
+        });
+
+        let now = new.preset();
+        let name = crate::i18n::tr(now.map_or("My own", |i| super::PRESET_NAMES[i]));
+        menu(&drop_button(ui, &name), 160.0, |ui| {
+            for (i, name) in super::PRESET_NAMES.iter().enumerate() {
+                if ui
+                    .selectable_label(now == Some(i), crate::i18n::tr(name))
+                    .clicked()
+                {
+                    new.set_preset(i);
+                }
+            }
+        });
+
+        if widgets::icon_button(ui, Icon::Gear, "Settings", Kind::Secondary).clicked() {
+            st.page = super::Page::Settings;
+        }
+        if !view.search.query.is_empty() && !view.search.searching {
+            let n = view.search.hits.len().to_string();
+            ui.label(widgets::raw(
+                crate::i18n::trf("Found: {}", &[&n]),
+                14.0,
+                p.ink2,
+            ));
+        }
+    });
+    if new != view.settings {
+        out.push(Cmd::Settings(new));
+        // the same words again, with the new numbers
+        if !view.search.query.is_empty() {
+            st.expanded.clear();
+            out.push(super::search_cmd(view, st, view.search.query.clone()));
+        }
+    }
+}
+
 /// Which kinds of search take part.
 fn filters(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let models = super::in_use(view);
@@ -265,20 +347,10 @@ fn filters(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
             &[&on_count.to_string(), &all.to_string()],
         )
     };
-    // room at the end for the small triangle, which the font does not have as a letter
-    let button = widgets::button_raw(ui, &format!("{chosen}      "), Kind::Secondary);
-    let tip = button.rect.right_center() - egui::vec2(18.0, 0.0);
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![
-            tip + egui::vec2(-5.0, -2.5),
-            tip + egui::vec2(5.0, -2.5),
-            tip + egui::vec2(0.0, 3.5),
-        ],
-        pal(ui).ink2,
-        egui::Stroke::NONE,
-    ));
+    let button = drop_button(ui, &chosen);
     egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .gap(8.0)
         .width(430.0)
         .show(|ui| {
             ui.set_min_width(430.0);

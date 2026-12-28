@@ -283,3 +283,5 @@ Search by: everything => Hľadať všetkými spôsobmi
 Search by: {} of {} => Hľadať podľa: {} z {}
 Exact words => Presné slová
 Meaning: {} => Význam: {}
+Show: {} => Zobraziť: {}
+Found: {} => Nájdené: {}

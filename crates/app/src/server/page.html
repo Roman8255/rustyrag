@@ -29,6 +29,12 @@
       <input id="query" type="search" autocomplete="off" data-placeholder="ask_here">
     </form>
     <details class="filters" id="filter-box"><summary id="filter-title"></summary><div id="filters"></div></details>
+    <span class="tools" id="tools">
+      <label><span data-t="show"></span> <select id="quick-results"><option>5</option><option>8</option><option>12</option><option>20</option><option>30</option></select></label>
+      <select id="quick-preset"><option value="0" data-t="quick"></option><option value="1" data-t="balanced"></option><option value="2" data-t="thorough"></option><option value="" data-t="own"></option></select>
+      <button type="button" id="to-settings" data-t="settings"></button>
+    </span>
+    <span class="muted" id="found-count"></span>
     <p class="muted" id="status"></p>
     <progress id="step" max="1" hidden></progress>
     <div id="best"></div>

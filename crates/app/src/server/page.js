@@ -62,7 +62,7 @@ const TEXT = {
     stats_written: 'Odpovede: napísané',
     stats_through: 'Cez hľadania spolu: {}. Napísaných odpovedí: {}.',
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
-    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', everything: 'všetko', words: 'presných slov', searching: 'Hľadám…',
+    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', everything: 'všetko', show: 'Zobraziť:', found_count: 'Nájdené:', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
     best_title: 'Toto som našiel vo vašich dokumentoch', show_in_text: 'Ukázať v texte', not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
     drop_here: 'Sem pretiahnite súbory', kinds: 'PDF, Word, Excel, CSV a textové súbory', choose: 'Vybrať súbory',
@@ -135,7 +135,7 @@ const TEXT = {
     stats_written: 'Answers: written',
     stats_through: 'Through searches in all: {}. Written answers: {}.',
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
-    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', words: 'exact words', searching: 'Searching…',
+    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', show: 'Show:', found_count: 'Found:', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
     best_title: 'This is what your documents say', show_in_text: 'Show in the passage', not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
     drop_here: 'Drop files here', kinds: 'PDF, Word, Excel, CSV and text files', choose: 'Choose files',
@@ -223,6 +223,25 @@ function theme() {
 const usable = () => view.models.filter((m) => m.kind === 'Search' && m.installed && view.settings.search_models.includes(m.id));
 const modelName = (id) => (id === 'words' ? t('words') : (view.models.find((m) => m.id === id) || { name: id }).name);
 const size = (bytes) => (bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' kB' : (bytes / 1048576).toFixed(1) + ' MB');
+
+// the line under the search box; strangers on a public page cannot change the settings
+function drawTools() {
+  const s = view.settings;
+  $('tools').hidden = !!view.public;
+  const hits = view.search;
+  $('found-count').textContent = hits.query && !hits.searching ? t('found_count') + ' ' + hits.hits.length : '';
+  if (!changed('tools', [s.results, s.candidates, s.search_ms, s.answer_passages, s.answer_around])) return;
+  const count = $('quick-results');
+  if (![...count.options].some((o) => o.value === String(s.results))) count.append(el('option', String(s.results)));
+  count.value = String(s.results);
+  const preset = PRESETS.findIndex((p) => Object.keys(p).every((key) => p[key] === s[key]));
+  $('quick-preset').value = preset < 0 ? '' : String(preset);
+}
+
+async function quick(change) {
+  await post('/api/settings', change);
+  if ($('query').value.trim()) search(false);
+}
 
 function drawFilters() {
   const list = usable().map((m) => [m.id, m.name]).concat([['words', t('words')]]);
@@ -448,6 +467,7 @@ async function refresh() {
     draw();
     drawQueue();
     drawMeaning();
+    drawTools();
     fast = view.busy || view.search.searching || (view.search.answer && !view.search.answer.done);
   } catch (e) {
     $('notice').hidden = false;
@@ -508,6 +528,9 @@ $('query').addEventListener('input', () => {
   if (length >= 3) finish = setTimeout(() => search(false), 1500);
 });
 $('ask').addEventListener('click', () => post('/api/ask'));
+$('quick-results').addEventListener('change', () => quick({ results: Number($('quick-results').value) }));
+$('quick-preset').addEventListener('change', () => { if ($('quick-preset').value !== '') quick(PRESETS[Number($('quick-preset').value)]); });
+$('to-settings').addEventListener('click', () => show('settings'));
 // the list of ways to search closes when something else is clicked
 document.addEventListener('click', (e) => { if (!$('filter-box').contains(e.target)) $('filter-box').open = false; });
 $('stats-erase').addEventListener('click', async () => {

@@ -1,5 +1,5 @@
 //! Settings in four parts: searching, models, look and data.
-use super::{Confirm, Request, UiState};
+use super::{Confirm, Request, UiState, PRESET_NAMES};
 use crate::theme::pal;
 use crate::widgets::{self, Kind};
 use rustyrag_core::{
@@ -9,7 +9,6 @@ use rustyrag_core::{
 use rustyrag_engine::{Cmd, View};
 
 const TABS: [&str; 4] = ["Searching", "Models", "Appearance", "Data"];
-const PRESET_NAMES: [&str; 3] = ["Quick", "Balanced", "Thorough"];
 
 pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let s = &view.settings;

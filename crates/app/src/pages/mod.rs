@@ -116,6 +116,9 @@ pub struct UiState {
     pub stats_asked: Option<f64>,
 }
 
+/// Names of the ready-made ways of searching, as in `PRESETS`.
+pub const PRESET_NAMES: [&str; 3] = ["Quick", "Balanced", "Thorough"];
+
 /// Search models that are downloaded and switched on in Settings.
 pub fn in_use(view: &View) -> Vec<&ModelState> {
     view.models

@@ -265,7 +265,11 @@ fn route(app: &App, request: &mut Request) -> Reply {
             }
             "/icon.png" => Reply::new(200, "image/png", ICON),
             "/page.css" => Reply::new(200, "text/css; charset=utf-8", STYLE),
-            "/api/view" => Reply::json(200, &view_json(&app.engine.view(), app.max_upload)),
+            "/api/view" => {
+                let mut view = view_json(&app.engine.view(), app.max_upload);
+                view["public"] = json!(app.public);
+                Reply::json(200, &view)
+            }
             "/api/lang" => Reply::json(200, &slovak()),
             _ => Reply::error(404, "Not found."),
         },
