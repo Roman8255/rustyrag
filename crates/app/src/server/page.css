@@ -60,7 +60,6 @@ form { display: flex; gap: 8px; }
 .best:hover button { text-decoration: underline; }
 .best .from { margin: 0 0 10px; padding-right: 180px; min-height: 30px; font-size: 14px; overflow-wrap: anywhere; }
 .sentence { margin: 0 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
-.best.first .sentence { font-size: 20px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .row .grow { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
@@ -140,7 +139,6 @@ span.bad, .dot.bad { background: var(--bad); }
   .filters { margin-top: 8px; font-size: 14px; }
   #status { margin: 6px 0; font-size: 14px; }
   .card { padding: 12px; margin: 8px 0; border-radius: 12px; }
-  .best.first .sentence { font-size: 18px; }
   .sentence { margin-bottom: 4px; }
 }
 

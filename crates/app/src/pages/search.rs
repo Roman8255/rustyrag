@@ -623,7 +623,7 @@ fn sentences(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
                         ui.add(egui::Label::new(widgets::raw(from, 13.5, p.ink2)).truncate());
                     },
                     |ui| {
-                        let size = if first { 21.0 } else { 16.0 };
+                        let size = 16.0;
                         ui.add(
                             egui::Label::new(
                                 widgets::raw(hit.focus.replace('\n', " "), size, p.ink)
