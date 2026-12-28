@@ -1,5 +1,6 @@
 //! One document read whole: its text with the found passage marked, and a search within it.
 
+use super::preview::{self, Looking};
 use super::{Page, Request, UiState};
 use crate::theme::pal;
 use crate::widgets::{self, Kind};
@@ -26,6 +27,9 @@ pub struct Viewing {
     asked: String,
     /// The height of each block at this width: only what is in sight is laid out.
     heights: (f32, Vec<f32>),
+    /// 0 the full text, 1 the look of the file.
+    tab: usize,
+    looking: Option<Looking>,
 }
 
 /// Show the document of a found passage.
@@ -42,7 +46,8 @@ pub fn open(st: &mut UiState, hit: &Hit, out: &mut Vec<Cmd>) {
     out.push(Cmd::Read(hit.doc_id));
 }
 
-pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
+/// The top of the page: what can be done with the file, and the search in it.
+pub fn header(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let reading = view.reading.as_ref().filter(|r| r.doc == st.viewing.doc);
     widgets::row(ui, |ui| {
@@ -59,20 +64,58 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         }
     });
     ui.add(egui::Label::new(widgets::raw(&st.viewing.name, 22.0, p.ink).strong()).truncate());
+    if reading.is_some() {
+        let tabs = [crate::i18n::tr("Full text"), crate::i18n::tr("Preview")];
+        if widgets::seg(ui, "document-view", &mut st.viewing.tab, &tabs) {
+            // the other view opens at the marked place too
+            st.viewing.scroll = st.viewing.mark.is_some();
+        }
+        search_box(ui, view, st, out);
+    }
+}
+
+pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
     if !view.documents.iter().any(|d| d.id == st.viewing.doc) {
         widgets::muted(ui, "This file is no longer in your library.");
         return;
     }
-    let Some(reading) = reading else {
+    let Some(reading) = view.reading.as_ref().filter(|r| r.doc == st.viewing.doc) else {
         ui.horizontal(|ui| {
             ui.spinner();
             widgets::text(ui, "Opening the document…");
         });
         return;
     };
-    search_box(ui, view, st, out);
     finds(ui, view, st);
-    text(ui, reading, st);
+    if st.viewing.tab == 0 {
+        text(ui, reading, st);
+        return;
+    }
+    let page = marked_page(reading, st.viewing.mark);
+    let fresh = st
+        .viewing
+        .looking
+        .as_ref()
+        .is_none_or(|l| !l.is_of(&reading.file));
+    if fresh {
+        st.viewing.looking = Some(Looking::start(ui.ctx(), &reading.file));
+    }
+    let moved = std::mem::take(&mut st.viewing.scroll);
+    if let Some(looking) = &mut st.viewing.looking {
+        if moved || fresh {
+            looking.jump(page, &st.viewing.focus);
+        }
+        preview::show(ui, looking);
+    }
+}
+
+/// The page (from 0) on which the marked passage lies, for a file that has pages.
+fn marked_page(reading: &Reading, mark: Option<i64>) -> Option<usize> {
+    let block = reading
+        .blocks
+        .iter()
+        .find(|b| b.passages.iter().any(|p| Some(p.chunk) == mark))?;
+    block.page.map(|n| n.saturating_sub(1) as usize)
 }
 
 fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {

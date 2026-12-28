@@ -10,6 +10,7 @@ use std::path::PathBuf;
 mod document;
 mod documents;
 mod models;
+mod preview;
 mod search;
 mod settings;
 mod stats;
@@ -438,35 +439,52 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     if st.page != Page::Search {
         st.search_focused = false;
     }
+    // what belongs to one document stays at the top while its text moves under it
+    if st.page == Page::Document {
+        column(ui, 860.0, |ui| {
+            ui.add_space(20.0);
+            document::header(ui, view, st, out);
+            ui.add_space(8.0);
+        });
+    }
     egui::ScrollArea::vertical()
         .id_salt(st.page.title())
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let all = ui.available_width();
             // text pages are a readable column; the dashboard uses the width it gets
             let widest = if st.page == Page::Analytics {
                 1180.0
             } else {
                 860.0
             };
-            let width = (all - 56.0).min(widest);
-            ui.horizontal(|ui| {
-                ui.add_space((all - width) / 2.0);
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    ui.spacing_mut().item_spacing.y = 12.0;
+            column(ui, widest, |ui| {
+                if st.page != Page::Document {
                     ui.add_space(26.0);
-                    meaning_bar(ui, view);
-                    match st.page {
-                        Page::Search => search::show(ui, view, st, out),
-                        Page::Documents => documents::show(ui, view, st, out),
-                        Page::Models => models::show(ui, view, st, out),
-                        Page::Analytics => stats::show(ui, view, st, out),
-                        Page::Settings => settings::show(ui, view, st, out),
-                        Page::Document => document::show(ui, view, st, out),
-                    }
-                    ui.add_space(40.0);
-                });
+                }
+                meaning_bar(ui, view);
+                match st.page {
+                    Page::Search => search::show(ui, view, st, out),
+                    Page::Documents => documents::show(ui, view, st, out),
+                    Page::Models => models::show(ui, view, st, out),
+                    Page::Analytics => stats::show(ui, view, st, out),
+                    Page::Settings => settings::show(ui, view, st, out),
+                    Page::Document => document::show(ui, view, st),
+                }
+                ui.add_space(40.0);
             });
         });
+}
+
+/// A column in the middle, at most `widest` wide.
+fn column(ui: &mut egui::Ui, widest: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let all = ui.available_width();
+    let width = (all - 56.0).min(widest);
+    ui.horizontal(|ui| {
+        ui.add_space((all - width) / 2.0);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 12.0;
+            add(ui);
+        });
+    });
 }

@@ -9,8 +9,9 @@ publish.workspace = true
 anyhow = "1.0.105"
 eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow", "x11", "wayland"], optional = true }
 egui = { version = "0.38.1", optional = true }
-image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"], optional = true }
 rustyrag-core = { version = "0.1.0", path = "../core" }
+rustyrag-ingest = { version = "0.1.0", path = "../ingest" }
 rustyrag-engine = { version = "0.1.0", path = "../engine" }
 rustyrag-models = { version = "0.1.0", path = "../models", default-features = false }
 rfd = { version = "0.18.0", optional = true }

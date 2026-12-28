@@ -1,4 +1,6 @@
 //! Reading files into pages of text and cutting them into passages. No database, no models.
+mod preview;
+pub use preview::{pdf_page, preview, Piece, Preview};
 mod chunk;
 mod office;
 mod pdf;
@@ -36,12 +38,17 @@ pub fn extract(path: &Path) -> Result<Vec<Page>, Problem> {
         return Err(Problem::Unsupported);
     }
     let bytes = read(path)?;
+    guarded(|| parse(&ext, bytes))
+}
+
+/// Runs a reader of a file that may be hostile.
+fn guarded<T: Send>(work: impl FnOnce() -> Result<T, Problem> + Send) -> Result<T, Problem> {
     // A thread of its own: a parser that panics ends only this thread, and deeply nested
     // files get more stack than the caller may have.
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(32 << 20)
-            .spawn_scoped(s, || parse(&ext, bytes))
+            .spawn_scoped(s, work)
             .map_err(|e| Problem::Unreadable(e.to_string()))?
             .join()
             .unwrap_or_else(|_| {

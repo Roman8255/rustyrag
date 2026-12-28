@@ -10,9 +10,15 @@ use std::io::Cursor;
 const MAX_CELLS: usize = 1_000_000;
 
 /// The filled cells of a sheet: row number, then (column number, value) left to right.
-type Rows = BTreeMap<u32, Vec<(u32, String)>>;
+pub type Rows = BTreeMap<u32, Vec<(u32, String)>>;
 
 pub fn workbook(ext: &str, bytes: Vec<u8>) -> Result<Vec<Page>, Problem> {
+    let sheets = workbook_rows(ext, bytes)?;
+    Ok(sheets.into_iter().filter_map(|(n, r)| page(n, r)).collect())
+}
+
+/// The sheets by name, cell by cell.
+pub fn workbook_rows(ext: &str, bytes: Vec<u8>) -> Result<Vec<(String, Rows)>, Problem> {
     let zipped = bytes.starts_with(b"PK");
     if zipped {
         check_zip(&bytes)?;
@@ -26,7 +32,7 @@ pub fn workbook(ext: &str, bytes: Vec<u8>) -> Result<Vec<Page>, Problem> {
 }
 
 /// XLSX is read cell by cell: two far-apart cells must not allocate everything between them.
-fn xlsx(mut book: Xlsx<Cursor<Vec<u8>>>) -> Result<Vec<Page>, Problem> {
+fn xlsx(mut book: Xlsx<Cursor<Vec<u8>>>) -> Result<Vec<(String, Rows)>, Problem> {
     let mut pages = Vec::new();
     let (mut cells, mut size) = (0, 0);
     for name in book.sheet_names() {
@@ -57,12 +63,12 @@ fn xlsx(mut book: Xlsx<Cursor<Vec<u8>>>) -> Result<Vec<Page>, Problem> {
             let (row, column) = cell.get_position();
             rows.entry(row).or_default().push((column, value));
         }
-        pages.extend(page(name, rows));
+        pages.push((name, rows));
     }
     Ok(pages)
 }
 
-fn dense<R>(mut book: R) -> Result<Vec<Page>, Problem>
+fn dense<R>(mut book: R) -> Result<Vec<(String, Rows)>, Problem>
 where
     R: Reader<Cursor<Vec<u8>>>,
     R::Error: std::fmt::Display,
@@ -94,7 +100,7 @@ where
                 .or_default()
                 .push((column as u32, value));
         }
-        pages.extend(page(name, rows));
+        pages.push((name, rows));
     }
     Ok(pages)
 }
@@ -210,6 +216,13 @@ fn date(v: &ExcelDateTime) -> String {
 }
 
 pub fn csv(text: &str) -> Vec<Page> {
+    vec![Page {
+        text: lines(csv_rows(text)),
+        ..Page::default()
+    }]
+}
+
+pub fn csv_rows(text: &str) -> Rows {
     let (text, delimiter) = match text.split_once('\n') {
         // Excel's way of naming the delimiter in the first line.
         Some((first, rest)) if first.starts_with("sep=") => {
@@ -229,10 +242,7 @@ pub fn csv(text: &str) -> Vec<Page> {
             rows.insert(i as u32, cells);
         }
     }
-    vec![Page {
-        text: lines(rows),
-        ..Page::default()
-    }]
+    rows
 }
 
 /// The candidate that splits the most of the first lines into the same number of fields.
