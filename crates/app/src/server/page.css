@@ -50,7 +50,10 @@ form { display: flex; gap: 8px; }
 .notch::before { top: 0; left: -14px; }
 .notch::after { right: -1px; bottom: -14px; }
 .best.first .notch, .best.first .notch::before, .best.first .notch::after { border-color: var(--blue); }
-.notch button { display: block; background: var(--surface); border: 1px solid var(--blue); border-radius: 99px; color: var(--blue); white-space: nowrap; font-size: 14px; padding: 5px 14px; }
+.notch button { display: block; background: none; border: 0; color: var(--blue); white-space: nowrap; font-size: 14px; padding: 5px 10px; }
+.best { cursor: pointer; }
+.best:hover, .best:hover .notch, .best:hover .notch::before, .best:hover .notch::after { border-color: var(--blue); }
+.best:hover button { text-decoration: underline; }
 .best .from { margin: 0 0 10px; padding-right: 180px; min-height: 30px; font-size: 14px; overflow-wrap: anywhere; }
 .sentence { margin: 0 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .best.first .sentence { font-size: 20px; }

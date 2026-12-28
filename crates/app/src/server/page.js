@@ -323,7 +323,9 @@ function drawBest(s) {
   const cards = best.map(([h, i], place) => {
     const card = el('div', null, place ? 'card best' : 'card best first');
     const notch = el('div', null, 'notch');
-    notch.append(button(t('show_in_text'), () => $('hits').children[i].scrollIntoView({ behavior: 'smooth' })));
+    // the whole card is the button; the one in the corner is for the keyboard and bubbles up
+    notch.append(button(t('show_in_text'), () => {}));
+    card.addEventListener('click', () => { if (!String(getSelection())) $('hits').children[i].scrollIntoView({ behavior: 'smooth' }); });
     const from = el('p', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'from muted');
     card.append(notch, from, el('p', h.focus, 'sentence'));
     return card;

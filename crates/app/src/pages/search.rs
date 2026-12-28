@@ -498,6 +498,7 @@ fn sentences(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
                     fill,
                     border,
                     "Show in the passage",
+                    true,
                     |ui| {
                         let (r, _) =
                             ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
@@ -685,6 +686,7 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, o
         p.surface,
         p.border,
         "Open file",
+        false,
         |ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
             ui.painter().circle_filled(r.center(), 14.0, p.blue_soft);

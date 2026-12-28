@@ -287,13 +287,15 @@ fn arc(points: &mut Vec<egui::Pos2>, center: egui::Pos2, radius: f32, from: f32,
     }
 }
 
-/// A card with its top right corner cut out, and a button sitting in the cut.
-/// Returns whether the button was pressed. `header` goes beside the cut, `body` below it.
+/// A card with its top right corner cut out, and the name of what it does written in the cut.
+/// With `whole` the card is the button: a click anywhere in it counts, else only on the words.
+/// Returns whether it was pressed. `header` goes beside the cut, `body` below it.
 pub fn notched(
     ui: &mut Ui,
     fill: Color32,
     border: Color32,
     button: &str,
+    whole: bool,
     header: impl FnOnce(&mut Ui),
     body: impl FnOnce(&mut Ui),
 ) -> bool {
@@ -326,6 +328,13 @@ pub fn notched(
         .response
         .rect;
     let (l, t, right, b) = (card.left(), card.top(), card.right(), card.bottom());
+    let at = Rect::from_min_size(pos2(right - size.x, t), size);
+    let area = if whole { card } else { at };
+    let resp = ui.interact(area, ui.scope_id().with("notch"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let hovered = resp.hovered();
+    // the card under the pointer says that it can be pressed
+    let border = if whole && hovered { p.blue } else { border };
     let mut outline = Vec::new();
     arc(&mut outline, pos2(l + r, t + r), r, 180.0, 270.0);
     arc(&mut outline, pos2(right - nw - r, t + r), r, 270.0, 360.0);
@@ -357,23 +366,13 @@ pub fn notched(
             egui::Shape::closed_line(outline, Stroke::new(1.0, border)),
         ]),
     );
-    let at = Rect::from_min_size(pos2(right - size.x, t), size);
-    let resp = ui.interact(at, ui.scope_id().with("notch"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-    let back = if resp.hovered() {
-        p.blue_soft
-    } else {
-        p.surface
-    };
-    ui.painter().rect_filled(at, size.y / 2.0, back);
-    ui.painter().rect_stroke(
-        at,
-        size.y / 2.0,
-        Stroke::new(1.0, p.blue),
-        StrokeKind::Inside,
-    );
-    ui.painter()
+    let words = ui
+        .painter()
         .text(at.center(), Align2::CENTER_CENTER, label, font, p.blue);
+    if hovered {
+        ui.painter()
+            .hline(words.x_range(), words.bottom(), Stroke::new(1.0, p.blue));
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
 }
