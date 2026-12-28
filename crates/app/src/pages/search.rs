@@ -178,7 +178,7 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                 let edit = egui::TextEdit::singleline(&mut st.query)
                     .id(id)
                     .hint_text(crate::i18n::tr(
-                        "For example: invoice for paper, or When is the rent due?",
+                        "Type here what you want to find: a word or a whole sentence",
                     ))
                     .font(egui::FontId::proportional(19.0))
                     .frame(egui::Frame::NONE)
