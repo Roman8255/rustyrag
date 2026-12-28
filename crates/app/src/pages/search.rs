@@ -325,11 +325,13 @@ fn toolbar(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
         let search = &view.search;
         if !search.query.is_empty() && !search.searching && !search.weak {
             let n = view.search.hits.len().to_string();
-            ui.label(widgets::raw(
-                crate::i18n::trf("Found: {}", &[&n]),
-                14.0,
-                p.ink2,
-            ));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(widgets::raw(
+                    crate::i18n::trf("Found: {}", &[&n]),
+                    14.0,
+                    p.ink2,
+                ));
+            });
         }
     });
     if new != view.settings {
@@ -477,6 +479,55 @@ fn partial(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
     });
 }
 
+/// The last searches as words to click, newest first: one line, and what does not fit is left out.
+fn recent(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
+    let p = pal(ui);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        ui.label(widgets::rt("Recent searches:", 14.0, p.ink2));
+        let font = egui::FontId::proportional(14.0);
+        let width = |ui: &egui::Ui, text: &str| {
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), font.clone(), p.ink)
+                .size()
+                .x
+        };
+        let forget = crate::i18n::tr("Forget");
+        let kept = width(ui, &forget) + ui.spacing().item_spacing.x;
+        for q in &view.recent {
+            let text = short(q, 40);
+            if width(ui, &text) + kept > ui.available_width() {
+                break;
+            }
+            if text_button(ui, &text, p.ink).clicked() {
+                st.query = q.clone();
+                out.push(super::search_cmd(view, st, q.clone()));
+            }
+        }
+        if text_button(ui, &forget, p.ink2).clicked() {
+            out.push(Cmd::ForgetHistory);
+        }
+    });
+}
+
+/// Words that can be clicked, with no box around them; underlined under the pointer.
+fn text_button(ui: &mut egui::Ui, text: &str, color: egui::Color32) -> egui::Response {
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), egui::FontId::proportional(14.0), color);
+    let (rect, r) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let lit = r.hovered() || r.has_focus();
+    let color = if lit { pal(ui).blue } else { color };
+    ui.painter()
+        .galley_with_override_text_color(rect.min, galley, color);
+    if lit {
+        ui.painter()
+            .hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0, color));
+    }
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Before the first search.
 fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let p = pal(ui);
@@ -484,18 +535,7 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
         super::model_offer(ui, view, ModelKind::Search, "Search by words already works", "To also find passages that say the same thing in other words, add search by meaning. It runs on this computer.", out);
     }
     if !view.recent.is_empty() {
-        widgets::row(ui, |ui| {
-            ui.label(widgets::rt("Recent searches:", 14.0, p.ink2));
-            for q in &view.recent {
-                if widgets::button_raw(ui, &short(q, 40), Kind::Secondary).clicked() {
-                    st.query = q.clone();
-                    out.push(super::search_cmd(view, st, q.clone()));
-                }
-            }
-            if widgets::button(ui, "Forget", Kind::Secondary).clicked() {
-                out.push(Cmd::ForgetHistory);
-            }
-        });
+        recent(ui, view, st, out);
     }
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Tips");
