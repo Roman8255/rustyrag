@@ -380,7 +380,7 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
         })
     };
     if path == "/api/find" {
-        return document::find(app, body);
+        return document::find(app, body, known);
     }
     let cmd = match path {
         "/api/search" => body["query"]

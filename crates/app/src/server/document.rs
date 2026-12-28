@@ -69,7 +69,7 @@ pub fn text(app: &App, query: &str) -> Reply {
     Reply::json(200, &json!({ "name": name_of(&r.file), "blocks": blocks }))
 }
 
-pub fn find(app: &App, body: &Value) -> Reply {
+pub fn find(app: &App, body: &Value, known: impl Fn(&str) -> bool) -> Reply {
     let (Some(doc), Some(query)) = (body["doc"].as_i64(), body["query"].as_str()) else {
         return Reply::error(400, "Something was missing.");
     };
@@ -79,6 +79,7 @@ pub fn find(app: &App, body: &Value) -> Reply {
         .map_or(settings.search_models, |a| {
             a.iter()
                 .filter_map(Value::as_str)
+                .filter(|id| known(id))
                 .map(String::from)
                 .collect()
         });
@@ -108,7 +109,10 @@ pub fn preview(app: &App, query: &str) -> Reply {
         }
         Err(e) => {
             eprintln!("no preview: {e:?}");
-            Reply::error(422, "This file cannot be shown here.")
+            Reply::error(
+                422,
+                "This file cannot be shown here. Read its full text, or download the file.",
+            )
         }
     }
 }

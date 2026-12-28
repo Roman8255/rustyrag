@@ -466,7 +466,8 @@ function draw() {
   drawDocuments();
   drawModels();
   drawStats();
-  if (changed('document', [doc.id, view.public])) drawDocument();
+  // document.js may not have run yet when the first answer comes
+  if (typeof doc !== 'undefined' && changed('document', [doc.id, view.public])) drawDocument();
 }
 
 let timer;
