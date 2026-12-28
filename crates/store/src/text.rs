@@ -59,6 +59,11 @@ pub fn words(text: &str) -> impl Iterator<Item = String> + '_ {
         .filter(|w| !w.is_empty())
 }
 
+/// The words that say something about a passage.
+pub fn content_words(text: &str) -> impl Iterator<Item = String> + '_ {
+    words(text).filter(|w| !STOP.contains(&w.as_str()))
+}
+
 /// Longer endings of nouns and adjectives (without diacritics), longest first.
 const ENDINGS: &[&str] = &[
     "eho", "emu", "ych", "ich", "ymi", "imi", "ami", "ach", "iam", "ou",

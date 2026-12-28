@@ -1,14 +1,42 @@
 //! Saying so when nothing found seems to answer, and guessing what was meant.
 
 use rustyrag_core::Hit;
-use rustyrag_store::folded_words;
+use rustyrag_store::{content_words, folded_words};
 use std::collections::HashMap;
 
-/// A sorting score under this means the passage hardly answers. Measured with the one sorting model
-/// there is: made-up questions scored below -2.7, real ones above -1.6.
+/// A sorting score under this means the passage hardly answers. Picked from a small measurement with
+/// the one sorting model there is: nearly all questions about nothing in the library scored below it.
 const WEAK_BELOW: f32 = -2.5;
 /// Names of near documents offered at most.
 const TOPICS: usize = 3;
+/// Question words that search must still see, but that no passage has to repeat.
+const ASKING: &[&str] = &["kolko", "preco", "why"];
+
+/// What a question is about: its longer words, or the short ones when it has no longer (DPH, IČO).
+fn about(text: &str) -> Vec<String> {
+    let all: Vec<String> = content_words(text)
+        .filter(|w| !ASKING.contains(&w.as_str()))
+        .collect();
+    let long: Vec<String> = all
+        .iter()
+        .filter(|w| w.chars().count() > 3)
+        .cloned()
+        .collect();
+    if long.is_empty() {
+        all.into_iter().filter(|w| w.len() > 1).collect()
+    } else {
+        long
+    }
+}
+
+/// Whether `there` is the asked word; a short one must match whole.
+fn found(asked: &str, there: &str) -> bool {
+    if asked.chars().count() > 3 {
+        alike(asked, there)
+    } else {
+        asked == there
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Doubt {
@@ -31,10 +59,7 @@ pub(super) fn judge<'a>(
     if !hits.is_empty() && !low {
         return Doubt::default();
     }
-    // short words say too little: "na", "je", "kto"
-    let asked: Vec<String> = folded_words(query)
-        .filter(|w| w.chars().count() > 3)
-        .collect();
+    let asked = about(query);
     let mut known: HashMap<String, &str> = HashMap::new();
     for text in names.chain(hits.iter().map(|h| h.text.as_str())) {
         for word in text.split(|c: char| !c.is_alphanumeric()) {
@@ -48,7 +73,7 @@ pub(super) fn judge<'a>(
         let there: Vec<String> = folded_words(&hit.doc_name)
             .chain(folded_words(&hit.text))
             .collect();
-        asked.iter().all(|w| there.iter().any(|t| alike(w, t)))
+        asked.iter().all(|w| there.iter().any(|t| found(w, t)))
     };
     if !asked.is_empty() && hits.iter().any(has_all) {
         return Doubt::default();
@@ -59,19 +84,23 @@ pub(super) fn judge<'a>(
         .split_whitespace()
         .map(|typed| {
             // in short words a letter off is another word: "kina" is not "koná"
-            let Some(word) = folded_words(typed).next().filter(|w| w.chars().count() > 4) else {
+            let Some(word) = content_words(typed)
+                .next()
+                .filter(|w| w.chars().count() > 4)
+            else {
                 return typed.to_string();
             };
-            if known.keys().any(|k| alike(&word, k)) {
+            if known.contains_key(&word) {
                 return typed.to_string();
             }
+            // a nearer spelling first: "doskya" starts like "doska" but is not a word
             match closest(&word, &known) {
                 Some(other) => {
                     changed = true;
                     other.to_lowercase()
                 }
                 None => {
-                    lost = true;
+                    lost |= !known.keys().any(|k| alike(&word, k));
                     typed.to_string()
                 }
             }
@@ -79,17 +108,16 @@ pub(super) fn judge<'a>(
         .collect();
     // put right only as a whole: half a correction reads as nonsense
     let meant = (changed && !lost).then(|| meant.join(" "));
-    let wanted: Vec<String> = folded_words(meant.as_deref().unwrap_or(query))
-        .filter(|w| w.chars().count() > 3)
-        .collect();
-    // only files that have at least one of the words: the others are no nearer than any file
+    let wanted = about(meant.as_deref().unwrap_or(query));
+    // only files with a word of it in their name or closest sentence: somewhere in a long passage
+    // nearly any word turns up
     let mut topics = Vec::new();
     for hit in hits {
         let there: Vec<String> = folded_words(&hit.doc_name)
-            .chain(folded_words(&hit.text))
+            .chain(folded_words(&hit.focus))
             .collect();
         let title = title(&hit.doc_name);
-        let shares = wanted.iter().any(|w| there.iter().any(|t| alike(w, t)));
+        let shares = wanted.iter().any(|w| there.iter().any(|t| found(w, t)));
         if shares && !title.is_empty() && !topics.contains(&title) && topics.len() < TOPICS {
             topics.push(title);
         }
@@ -188,6 +216,16 @@ mod tests {
         let typo = judge("zavireka", Some(-9.0));
         assert_eq!(typo.meant.as_deref(), Some("závierka"));
         assert_eq!(typo.topics, ["Účtovná závierka"]);
+    }
+
+    #[test]
+    fn question_words_are_not_asked_of_a_passage_and_short_terms_count() {
+        let hits = [hit("Mzdy.txt", "Babka má narodeniny. Sadzba DPH je 23 %.")];
+        let judge = |q: &str| judge(q, Some(-9.0), &hits, std::iter::empty());
+        assert!(!judge("kedy má babka narodeniny").weak);
+        assert!(!judge("koľko je DPH").weak);
+        assert!(!judge("DPH").weak);
+        assert!(judge("IČO").weak);
     }
 
     #[test]

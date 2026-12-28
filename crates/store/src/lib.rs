@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use stats::{Counter, SearchRecord};
-pub use text::words as folded_words;
+pub use text::{content_words, words as folded_words};
 
 /// Raise together with a migration step in [`Store::open`].
 const SCHEMA_VERSION: i64 = 1;
