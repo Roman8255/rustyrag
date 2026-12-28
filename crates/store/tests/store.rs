@@ -1,4 +1,4 @@
-use rustyrag_core::{Chunk, DocStatus, Problem, WORDS};
+use rustyrag_core::{Area, Chunk, DocStatus, Place, Problem, WORDS};
 use rustyrag_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -36,6 +36,7 @@ fn chunk(page: u32, text: &str) -> Chunk {
     Chunk {
         page: Some(page),
         label: None,
+        places: Vec::new(),
         text: text.into(),
     }
 }
@@ -403,4 +404,45 @@ fn searches_are_remembered_and_can_be_forgotten() {
     s.forget_history().unwrap();
     assert!(s.recent().unwrap().is_empty() && s.query_vector("m", "nájom").unwrap().is_none());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_library_from_before_positions_gets_them() {
+    let d = Dir::new();
+    let mut s = d.store();
+    let doc = add(&mut s, "starý.txt", &["nájomná zmluva"]);
+    drop(s);
+    // as version 1 left it
+    rusqlite::Connection::open(d.db())
+        .unwrap()
+        .execute_batch("ALTER TABLE chunks DROP COLUMN places; PRAGMA user_version = 1;")
+        .unwrap();
+    let mut s = d.store();
+    let hits = s.search(Some("zmluva"), &[], 5).unwrap();
+    assert_eq!((hits.len(), hits[0].places.len()), (1, 0));
+    let area = Area {
+        x0: 0.1,
+        y0: 0.2,
+        x1: 0.9,
+        y1: 0.3,
+    };
+    s.set_chunks(
+        doc,
+        &[Chunk {
+            page: Some(1),
+            label: None,
+            places: vec![Place {
+                from: 0,
+                to: 7,
+                area,
+            }],
+            text: "nájomné".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        s.search(Some("najomne"), &[], 5).unwrap()[0].places[0].area,
+        area
+    );
+    assert_eq!(s.blocks(doc).unwrap()[0].passages[0].places[0].area, area);
 }

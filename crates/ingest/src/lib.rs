@@ -3,6 +3,8 @@ mod preview;
 pub use preview::{pdf_page, preview, Piece, Preview};
 mod chunk;
 mod office;
+mod scan;
+pub use scan::{page_count, page_from, page_picture, scannable, PICTURES};
 mod pdf;
 mod sheet;
 mod text;
@@ -12,7 +14,9 @@ use std::io::Read;
 use std::path::Path;
 
 /// File name endings that can be taken in, lower case.
-pub const EXTENSIONS: &[&str] = &["pdf", "docx", "xlsx", "xls", "ods", "csv", "txt", "md"];
+pub const EXTENSIONS: &[&str] = &[
+    "pdf", "docx", "xlsx", "xls", "ods", "csv", "txt", "md", "png", "jpg", "jpeg",
+];
 
 /// Largest file that is read at all.
 const MAX_FILE: u64 = 100 << 20;
@@ -88,6 +92,8 @@ fn read(path: &Path) -> Result<Vec<u8>, Problem> {
 fn parse(ext: &str, bytes: Vec<u8>) -> Result<Vec<Page>, Problem> {
     let mut pages = match ext {
         "pdf" => pdf::pages(&bytes)?,
+        // only the reading model can get text out of a picture
+        "png" | "jpg" | "jpeg" => return Err(Problem::NoText),
         "docx" => office::docx(&bytes)?,
         "xlsx" | "xls" | "ods" => sheet::workbook(ext, bytes)?,
         "csv" => sheet::csv(&text::decode(&bytes)?),

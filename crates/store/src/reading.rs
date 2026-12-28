@@ -1,4 +1,5 @@
 //! A whole document put back together from its passages, to be read on screen.
+use crate::places;
 use anyhow::Result;
 use rusqlite::Connection;
 use rustyrag_core::{Block, Passage};
@@ -12,14 +13,26 @@ const BLOCK: usize = 6000;
 
 pub(crate) fn blocks(db: &Connection, doc: i64) -> Result<Vec<Block>> {
     let mut q = db.prepare_cached(
-        "SELECT id, page, label, text FROM chunks WHERE doc = ?1 ORDER BY ord, id",
+        "SELECT id, page, label, text, places FROM chunks WHERE doc = ?1 ORDER BY ord, id",
     )?;
     let mut rows = q.query([doc])?;
     let mut out: Vec<Block> = Vec::new();
     while let Some(r) = rows.next()? {
         let (id, page, label, text): (i64, Option<u32>, Option<String>, String) =
             (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+        let found = places::column(r.get(4)?);
         add(&mut out, id, page, label, &text);
+        // `add` puts the passage last in the last block
+        if let Some(p) = out.last_mut().and_then(|b| b.passages.last_mut()) {
+            p.places = found
+                .into_iter()
+                .map(|mut place| {
+                    place.from += p.from;
+                    place.to += p.from;
+                    place
+                })
+                .collect();
+        }
     }
     Ok(out)
 }
@@ -38,6 +51,7 @@ fn add(out: &mut Vec<Block>, id: i64, page: Option<u32>, label: Option<String>, 
                 chunk: id,
                 from,
                 to: block.text.len(),
+                places: Vec::new(),
             });
             return;
         }
@@ -49,6 +63,7 @@ fn add(out: &mut Vec<Block>, id: i64, page: Option<u32>, label: Option<String>, 
                 chunk: id,
                 from,
                 to: block.text.len(),
+                places: Vec::new(),
             });
             return;
         }
@@ -61,6 +76,7 @@ fn add(out: &mut Vec<Block>, id: i64, page: Option<u32>, label: Option<String>, 
             chunk: id,
             from: 0,
             to: text.len(),
+            places: Vec::new(),
         }],
     });
 }

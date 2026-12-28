@@ -30,7 +30,8 @@ Everything stays on the computer: no telemetry, no cloud.
 - Reminder list of what is due soon.
 
 ## 5. Scans
-- Text recognition (OCR) for scanned PDFs and photos, on this computer, Slovak and English.
+- Done: scanned PDFs and photos are read on this computer (OXR), and each passage remembers where it stood.
+- To do: mark that place on the drawn page; measure accuracy on real Slovak scans.
 
 ## 6. Upkeep
 - Watch a folder and take in new files by itself.

@@ -114,6 +114,7 @@ fn page(name: String, rows: Rows) -> Option<Page> {
         number: None,
         label: Some(name),
         text,
+        places: Vec::new(),
     })
 }
 

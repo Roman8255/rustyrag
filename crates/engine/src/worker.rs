@@ -4,8 +4,18 @@ use rustyrag_store::Counter;
 use std::time::Instant;
 
 mod doubt;
+mod scan;
 mod stats;
+use scan::{Replaces, Scan, Scanning};
 use stats::{counted, Meter};
+
+/// The number of a reading, the file, its pages as read, and the model that could not be loaded with the reason.
+type Outcome = (
+    u64,
+    Scan,
+    Result<Vec<rustyrag_core::Page>, Problem>,
+    Option<(String, String)>,
+);
 
 pub(crate) enum Msg {
     Cmd(Cmd),
@@ -14,6 +24,10 @@ pub(crate) enum Msg {
     Changed,
     /// Tokens an answer read and wrote.
     Answered(TokenUse),
+    /// Pages done and in all of the file the reading model is at.
+    Scanning(u32, u32),
+    /// A file the reading model is done with, its pages, and why the model could not be loaded.
+    Scanned(Box<Outcome>),
     /// Let go of the models and end.
     Quit,
 }
@@ -50,6 +64,11 @@ struct Worker {
     batch: Vec<i64>,
     answerer: Cached<dyn Answerer>,
     reranker: Option<(String, Box<dyn Reranker>)>,
+    reader: Cached<dyn rustyrag_core::Reader>,
+    /// Files waiting for the reading model, and the one it is at.
+    scans: VecDeque<Scan>,
+    scanning: Option<Scanning>,
+    scan_number: u64,
     /// Number of the answer being written; anything older stops.
     answering: Arc<AtomicU64>,
     meter: Meter,
@@ -112,6 +131,10 @@ pub(crate) fn start(
         batch: Vec::new(),
         answerer: Arc::new(Mutex::new(None)),
         reranker: None,
+        reader: Arc::new(Mutex::new(None)),
+        scans: VecDeque::new(),
+        scanning: None,
+        scan_number: 0,
         answering: Arc::new(AtomicU64::new(0)),
         meter: Meter::default(),
     };
@@ -122,6 +145,7 @@ pub(crate) fn start(
             w.batch.insert(0, d.id);
         }
     }
+    w.reread();
     w.publish();
     std::thread::Builder::new()
         .name("rustyrag-engine".into())
@@ -161,6 +185,7 @@ impl Worker {
                     // stop an answer being written and free its model; the others go with `self`
                     self.answering.fetch_add(1, Ordering::SeqCst);
                     *lock(&self.answerer) = None;
+                    self.stop_scan();
                     return;
                 }
                 Some(m) => self.handle(m),
@@ -258,6 +283,15 @@ impl Worker {
                 }
             }
             Msg::Changed => {}
+            Msg::Scanning(done, total) => {
+                if let Some(s) = self.scanning.as_mut() {
+                    (s.done, s.total) = (done, total);
+                }
+            }
+            Msg::Scanned(result) => {
+                let (number, scan, pages, failed) = *result;
+                self.scanned(number, scan, pages, failed);
+            }
             Msg::Quit => {}
             Msg::Answered(used) => {
                 self.tally(Counter::AnswerRead, used.read);
@@ -286,6 +320,7 @@ impl Worker {
             Some(ModelKind::Answer) if self.settings.answer_model.is_none() => {
                 self.settings.answer_model = Some(id.into())
             }
+            Some(ModelKind::Read) => self.reread(),
             _ => {}
         }
         self.save_settings();
@@ -319,6 +354,7 @@ impl Worker {
                     }
                 }
                 self.queue.retain(|d| *d != id);
+                self.cancel_scan(id);
                 lock(&self.view).search.hits.retain(|h| h.doc_id != id);
             }
             Cmd::Retry(id) => {
@@ -408,6 +444,14 @@ impl Worker {
                     self.notice("The model is writing an answer. Try again in a moment.");
                     return;
                 }
+                if self
+                    .models
+                    .catalog()
+                    .iter()
+                    .any(|m| m.id == id && m.kind == ModelKind::Read)
+                {
+                    self.give_up_scans();
+                }
                 if let Err(e) = self.models.remove(&id) {
                     self.errors.insert(id, e.to_string());
                     return;
@@ -420,11 +464,17 @@ impl Worker {
                 self.save_settings();
             }
             Cmd::Settings(s) => {
+                let read_before = self.settings.read_with_model;
                 self.settings = s.clamped();
                 self.embedders
                     .retain(|id, _| self.settings.search_models.contains(id));
                 self.errors.clear();
                 self.save_settings();
+                if self.settings.read_with_model != read_before {
+                    // what is being read the old way is read the new way instead
+                    self.give_up_scans();
+                    self.reread();
+                }
             }
             Cmd::DismissNotice => lock(&self.view).notice = None,
         }
@@ -442,7 +492,14 @@ impl Worker {
         let mut files = Vec::new();
         let mut skipped = 0u32;
         for p in paths {
-            gather(p, p.is_dir(), 0, &mut files, &mut skipped);
+            gather(
+                p,
+                p.is_dir(),
+                self.reading_model().is_some(),
+                0,
+                &mut files,
+                &mut skipped,
+            );
         }
         let (mut added, mut known) = (0u32, 0u32);
         for f in files {
@@ -544,34 +601,70 @@ impl Worker {
         let Some(doc) = self.document(id) else {
             return Ok(false);
         };
+        if self.being_scanned(id) {
+            return Ok(false);
+        }
         let now = std::fs::metadata(origin)?;
         let bytes = std::fs::read(origin)?;
         let hash: String = Sha256::digest(&bytes)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        // noted first, so that a file that cannot be read is not tried again until it changes
-        self.store
-            .set_origin(id, origin, modified(&now), now.len())?;
         if self.store.with_hash(&hash)?.is_some() {
+            self.store
+                .set_origin(id, origin, modified(&now), now.len())?;
             return Ok(false);
         }
         let folder = self.dir.join("files").join(&hash[..16]);
         std::fs::create_dir_all(&folder)?;
         let copy = folder.join(&doc.name);
         std::fs::write(&copy, &bytes)?;
+        if self.reading_model().is_some() && rustyrag_ingest::scannable(&copy) {
+            self.scan(Scan {
+                doc: id,
+                path: copy,
+                replaces: Some(Replaces {
+                    size: bytes.len() as u64,
+                    hash,
+                    origin: origin.to_path_buf(),
+                    mtime: modified(&now),
+                }),
+            });
+            // the notice comes once it is read
+            return Ok(false);
+        }
+        // noted first, so that a file that cannot be read is not tried again until it changes
+        self.store
+            .set_origin(id, origin, modified(&now), now.len())?;
         let chunks = rustyrag_ingest::extract(&copy).map(|pages| rustyrag_ingest::chunk(&pages));
+        self.store.set_read_by(id, "")?;
+        self.replace(id, &copy, bytes.len() as u64, &hash, chunks)
+    }
+
+    /// Put the new content of a changed file in place of the old one, or keep the old one.
+    fn replace(
+        &mut self,
+        id: i64,
+        copy: &Path,
+        size: u64,
+        hash: &str,
+        chunks: Result<Vec<rustyrag_core::Chunk>, Problem>,
+    ) -> anyhow::Result<bool> {
+        let Some(doc) = self.document(id) else {
+            return Ok(false);
+        };
         let chunks = match chunks {
             Ok(c) if !c.is_empty() => c,
             _ => {
-                let _ = std::fs::remove_file(&copy);
-                let _ = std::fs::remove_dir(&folder);
+                let _ = std::fs::remove_file(copy);
+                if let Some(folder) = copy.parent() {
+                    let _ = std::fs::remove_dir(folder);
+                }
                 self.notice("A changed file could not be read, so the earlier version is kept.");
                 return Ok(false);
             }
         };
-        self.store
-            .update_document(id, &copy, bytes.len() as u64, &hash, &chunks)?;
+        self.store.update_document(id, copy, size, hash, &chunks)?;
         if doc.path != copy && doc.path.starts_with(self.dir.join("files")) {
             let _ = std::fs::remove_file(&doc.path);
             if let Some(parent) = doc.path.parent() {
@@ -596,7 +689,10 @@ impl Worker {
             .any(|m| self.errors.contains_key(m));
         let part = |d: &Document| match d.status {
             DocStatus::Waiting => 0.0,
-            DocStatus::Reading => 0.1,
+            DocStatus::Reading => match &self.scanning {
+                Some(s) if s.doc == d.id && s.total > 0 => 0.1 * s.done as f32 / s.total as f32,
+                _ => 0.1,
+            },
             DocStatus::Indexing { .. } if stuck => 1.0,
             DocStatus::Indexing { done, total } => 0.2 + 0.8 * done as f32 / total.max(1) as f32,
             DocStatus::Ready | DocStatus::Failed(_) => 1.0,
@@ -628,7 +724,13 @@ impl Worker {
             done: (parts.len() - left.len()) as u32,
             total: parts.len() as u32,
             fraction: parts.iter().map(|p| p.0).sum::<f32>() / parts.len() as f32,
-            current: Some(current.name.clone()),
+            // a long file read page by page says which page it is at
+            current: Some(match &self.scanning {
+                Some(s) if s.doc == current.id && s.total > 1 => {
+                    format!("{} ({}/{})", current.name, s.done + 1, s.total)
+                }
+                _ => current.name.clone(),
+            }),
             next: left
                 .iter()
                 .filter(|d| d.id != current.id)
@@ -653,6 +755,17 @@ impl Worker {
 
     fn read(&mut self, id: i64) {
         let Some(doc) = self.document(id) else { return };
+        if self.reading_model().is_some()
+            && rustyrag_ingest::scannable(&doc.path)
+            && doc.path.exists()
+        {
+            self.scan(Scan {
+                doc: id,
+                path: doc.path,
+                replaces: None,
+            });
+            return;
+        }
         let _ = self.store.set_status(id, &DocStatus::Reading);
         self.publish();
         let result = if doc.path.exists() {
@@ -670,8 +783,13 @@ impl Worker {
                 .map_err(|e| Problem::Unreadable(e.to_string()))
         });
         if let Err(p) = outcome {
+            // what a model once read of it is not what is chosen now
+            if self.store.read_by(id).is_ok_and(|by| !by.is_empty()) {
+                let _ = self.store.set_chunks(id, &[]);
+            }
             let _ = self.store.set_status(id, &DocStatus::Failed(p));
         }
+        let _ = self.store.set_read_by(id, "");
     }
 
     fn embedder(&mut self, id: &str) -> anyhow::Result<&mut Box<dyn Embedder>> {
@@ -1276,7 +1394,7 @@ impl Worker {
                 info,
             })
             .collect();
-        let busy = self.has_work() || !self.downloads.is_empty();
+        let busy = self.has_work() || self.scanning.is_some() || !self.downloads.is_empty();
         let queue = self.progress(&documents);
         {
             let mut v = lock(&self.view);
@@ -1300,8 +1418,22 @@ fn lock_free(cached: &Cached<dyn Answerer>, id: &str) -> Result<(), ()> {
     Ok(())
 }
 
-/// Files under `path`. In a folder, hidden files and unknown kinds are passed over quietly.
-fn gather(path: &Path, in_folder: bool, depth: u32, out: &mut Vec<PathBuf>, skipped: &mut u32) {
+fn is_picture(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| rustyrag_ingest::PICTURES.contains(&e.to_lowercase().as_str()))
+}
+
+/// Files under `path`. In a folder, hidden files and unknown kinds are passed over quietly, and so
+/// are pictures while there is no model to read them.
+fn gather(
+    path: &Path,
+    in_folder: bool,
+    pictures: bool,
+    depth: u32,
+    out: &mut Vec<PathBuf>,
+    skipped: &mut u32,
+) {
     if path.is_dir() {
         if depth < 8 {
             let Ok(entries) = std::fs::read_dir(path) else {
@@ -1311,11 +1443,11 @@ fn gather(path: &Path, in_folder: bool, depth: u32, out: &mut Vec<PathBuf>, skip
                 let hidden = e.file_name().to_string_lossy().starts_with('.');
                 // links are not followed: a folder must not lead out of itself
                 if !hidden && !e.file_type().is_ok_and(|t| t.is_symlink()) {
-                    gather(&e.path(), true, depth + 1, out, skipped);
+                    gather(&e.path(), true, pictures, depth + 1, out, skipped);
                 }
             }
         }
-    } else if rustyrag_ingest::supported(path) {
+    } else if rustyrag_ingest::supported(path) && (pictures || !in_folder || !is_picture(path)) {
         out.push(path.into());
     } else if !in_folder {
         *skipped += 1;

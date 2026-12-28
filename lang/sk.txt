@@ -159,7 +159,6 @@ Try again => Skúsiť znova
 This kind of file cannot be read. => Tento typ súboru sa nedá čítať.
 Save it as PDF, Word, Excel or text and add that file. => Uložte ho ako PDF, Word, Excel alebo textový súbor a pridajte ten.
 There is no text in this file. It is probably a scan or a photo. => V tomto súbore nie je žiadny text. Asi je to sken alebo fotografia.
-Add a version with real text, for example the original PDF or Word file. => Pridajte verziu so skutočným textom, napríklad pôvodný súbor PDF alebo Word.
 The library copy of this file is gone. => Kópia tohto súboru v knižnici chýba.
 Remove it here, then add the file again. => Odstráňte ho tu a súbor pridajte znova.
 The file could not be opened. It may be damaged or protected by a password. => Súbor sa nepodarilo otvoriť. Môže byť poškodený alebo chránený heslom.
@@ -303,3 +302,16 @@ Preparing the preview… => Pripravujem náhľad…
 This file cannot be shown here. Use “Open file”, or read its full text. => Tento súbor sa tu nedá zobraziť. Použite „Otvoriť súbor“ alebo si prečítajte celý text.
 A simplified look. “Open file” shows it exactly as it is. => Zjednodušený náhľad. Presne tak, ako vyzerá, ho ukáže „Otvoriť súbor“.
 This page cannot be drawn. => Túto stranu sa nepodarilo vykresliť.
+
+# reading scans and pictures
+Reading scans and pictures => Čítanie skenov a obrázkov
+Reads scans, pictures and PDF pages and remembers where each piece of text stands. Reading takes much longer. Powered by SoMark OXR: github.com/SoMarkAI/OXR => Číta skeny, obrázky a strany PDF a pamätá si, kde ktorý text stál. Čítanie trvá oveľa dlhšie. Powered by SoMark OXR: github.com/SoMarkAI/OXR
+For PDF files and photos. A full page takes about 20 seconds. => Pre súbory PDF a fotografie. Plná strana trvá asi 20 sekúnd.
+No text was found in this file. => V tomto súbore sa nenašiel žiadny text.
+Add a sharper scan or photo, or a version with real text. => Pridajte ostrejší sken alebo fotografiu, prípadne verziu so skutočným textom.
+Download the model for reading scans on the Models page, or switch reading with it on in Settings, then press Try again. => Na stránke Modely si stiahnite model na čítanie skenov, alebo v Nastaveniach zapnite čítanie pomocou neho, a potom stlačte Skúsiť znova.
+How to read PDF files and photos => Ako čítať PDF a fotografie
+After you change it, your PDF files and photos are read again. => Po zmene sa vaše PDF a fotografie prečítajú znova.
+With the reading model => Modelom na čítanie
+Only the text inside the file => Len text vnútri súboru
+The reading model is not downloaded yet. Until then the text inside the file is used. => Model na čítanie ešte nie je stiahnutý. Kým nebude, použije sa text vnútri súboru.

@@ -72,9 +72,9 @@ const TEXT = {
     waiting: 'Čaká', reading: 'Číta sa', preparing: 'Pripravuje sa', ready: 'Pripravený',
     no_text: 'Neobsahuje text (sken alebo obrázok).', missing: 'Súbor chýba.', unreadable: 'Nedá sa otvoriť (heslo alebo poškodený súbor).',
     models_hint: 'Modely sa stiahnu raz a potom fungujú bez internetu.', download: 'Stiahnuť', cancel: 'Zrušiť', installed: 'Stiahnutý',
-    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', rerank_kind: 'poradie', 'Starting the model': 'Spúšťam model', 'Turning your question into numbers (embedding)': 'Prevádzam otázku na čísla (embedding)', 'Searching the library': 'Hľadám v databáze', 'Reading the best finds again': 'Ešte raz čítam najlepšie nálezy', queue_title: 'Pripravené súbory:', meaning_title: 'Pripravuje sa hľadanie podľa významu:', meaning_words: 'Hľadanie podľa slov už funguje v prečítaných súboroch.', queue_now: 'Teraz:', queue_next: 'Potom:', answer_kind: 'odpovede',
+    recommended: 'Odporúčaný', search_kind: 'vyhľadávanie', rerank_kind: 'poradie', 'Starting the model': 'Spúšťam model', 'Turning your question into numbers (embedding)': 'Prevádzam otázku na čísla (embedding)', 'Searching the library': 'Hľadám v databáze', 'Reading the best finds again': 'Ešte raz čítam najlepšie nálezy', queue_title: 'Pripravené súbory:', meaning_title: 'Pripravuje sa hľadanie podľa významu:', meaning_words: 'Hľadanie podľa slov už funguje v prečítaných súboroch.', queue_now: 'Teraz:', queue_next: 'Potom:', answer_kind: 'odpovede', read_kind: 'čítanie',
     searching_part: 'Hľadanie', way: 'Spôsob hľadania', quick: 'Rýchly', balanced: 'Vyvážený', thorough: 'Dôkladný', own: 'Vlastný', candidates: 'Koľko úryvkov sa prečíta znova pre lepšie poradie', search_time: 'Najdlhší čas jedného hľadania', faster: '← Rýchlejšie hľadanie', accurate: 'Presnejšie hľadanie →', more_time: 'Viac času na čítanie →', shorter: '← Kratší zoznam', more_finds: 'Viac nálezov →', answers: 'Odpovede', passages: 'Z koľkých úryvkov sa píše odpoveď', around: 'Koľko viet sa číta okolo nájdenej', faster_answer: '← Rýchlejšia odpoveď', complete: 'Úplnejšia odpoveď →', context: 'Viac súvislostí →', theme: 'Vzhľad', system: 'Podľa systému', light: 'Svetlý', dark: 'Tmavý', results: 'Počet výsledkov',
-    answer_model: 'Model na odpovede', none: 'žiadny', search_models: 'Modely na vyhľadávanie', lost: 'Spojenie so serverom sa prerušilo.',
+    answer_model: 'Model na odpovede', read_how: 'Ako čítať PDF a fotografie', read_model: 'Modelom na čítanie (OXR)', read_file: 'Len text vnútri súboru', read_note: 'Po zmene sa PDF a fotografie prečítajú znova. Model treba mať stiahnutý.', none: 'žiadny', search_models: 'Modely na vyhľadávanie', lost: 'Spojenie so serverom sa prerušilo.',
   },
   en: {
     analytics: 'Analytics',
@@ -146,9 +146,9 @@ const TEXT = {
     waiting: 'Waiting', reading: 'Reading', preparing: 'Preparing', ready: 'Ready',
     no_text: 'No text inside (a scan or picture).', missing: 'The file is missing.', unreadable: 'Cannot be opened (password or damaged).',
     models_hint: 'Models are downloaded once and then work without internet.', download: 'Download', cancel: 'Cancel', installed: 'Downloaded',
-    recommended: 'Recommended', search_kind: 'search', rerank_kind: 'order', 'Starting the model': 'Starting the model', 'Turning your question into numbers (embedding)': 'Turning your question into numbers (embedding)', 'Searching the library': 'Searching the library', 'Reading the best finds again': 'Reading the best finds again', queue_title: 'Files ready:', meaning_title: 'Preparing search by meaning:', meaning_words: 'Search by words already works for files that have been read.', queue_now: 'Now:', queue_next: 'Next:', answer_kind: 'answers',
+    recommended: 'Recommended', search_kind: 'search', rerank_kind: 'order', 'Starting the model': 'Starting the model', 'Turning your question into numbers (embedding)': 'Turning your question into numbers (embedding)', 'Searching the library': 'Searching the library', 'Reading the best finds again': 'Reading the best finds again', queue_title: 'Files ready:', meaning_title: 'Preparing search by meaning:', meaning_words: 'Search by words already works for files that have been read.', queue_now: 'Now:', queue_next: 'Next:', answer_kind: 'answers', read_kind: 'reading',
     searching_part: 'Searching', way: 'Way of searching', quick: 'Quick', balanced: 'Balanced', thorough: 'Thorough', own: 'My own', candidates: 'Passages read again for a better order', search_time: 'Longest time for one search', faster: '← Faster search', accurate: 'More accurate search →', more_time: 'More time to read →', shorter: '← Shorter list', more_finds: 'More finds →', answers: 'Written answers', passages: 'Passages the answer is written from', around: 'Sentences read around the found one', faster_answer: '← Faster answer', complete: 'More complete answer →', context: 'More context →', theme: 'Appearance', system: 'As the system', light: 'Light', dark: 'Dark', results: 'Number of results',
-    answer_model: 'Model for answers', none: 'none', search_models: 'Models for search', lost: 'The connection to the server was lost.',
+    answer_model: 'Model for answers', read_how: 'How to read PDF files and photos', read_model: 'With the reading model (OXR)', read_file: 'Only the text inside the file', read_note: 'After a change your PDF files and photos are read again. The model has to be downloaded.', none: 'none', search_models: 'Models for search', lost: 'The connection to the server was lost.',
   },
 };
 // sentences of the engine; lang/sk.txt of the window adds to these
@@ -400,7 +400,7 @@ function drawModels() {
       const row = el('div', null, 'row');
       const name = el('div', null, 'grow');
       name.append(el('strong', m.name), el('div', server(m.about), 'muted'));
-      row.append(name, el('span', t(m.kind === 'Search' ? 'search_kind' : m.kind === 'Rerank' ? 'rerank_kind' : 'answer_kind'), 'badge'), el('span', m.size_mb + ' MB', 'muted'));
+      row.append(name, el('span', t(m.kind === 'Search' ? 'search_kind' : m.kind === 'Rerank' ? 'rerank_kind' : m.kind === 'Read' ? 'read_kind' : 'answer_kind'), 'badge'), el('span', m.size_mb + ' MB', 'muted'));
       if (m.recommended) row.append(el('span', t('recommended'), 'badge'));
       if (m.downloading) {
         const bar = el('progress');
@@ -434,6 +434,7 @@ function drawModels() {
   none.value = '';
   $('answer-model').replaceChildren(none, ...installed('Answer').map((m) => { const o = el('option', m.name); o.value = m.id; return o; }));
   $('answer-model').value = s.answer_model || '';
+  $('read-how').value = s.read_with_model ? 'model' : 'file';
   $('search-models').replaceChildren(...installed('Search').map((m) => checkbox(m.name, s.search_models.includes(m.id), (on) => {
     const rest = view.settings.search_models.filter((id) => id !== m.id);
     post('/api/settings', { search_models: on ? rest.concat([m.id]) : rest });
@@ -574,6 +575,7 @@ for (const key of SLIDERS) {
   $(key).addEventListener('change', () => post('/api/settings', { [key]: Number($(key).value) }));
 }
 $('preset').addEventListener('change', () => { if ($('preset').value !== '') post('/api/settings', PRESETS[Number($('preset').value)]); });
+$('read-how').addEventListener('change', () => post('/api/settings', { read_with_model: $('read-how').value === 'model' }));
 $('answer-model').addEventListener('change', () => post('/api/settings', { answer_model: $('answer-model').value || null }));
 
 translate();

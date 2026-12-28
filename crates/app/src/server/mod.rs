@@ -432,6 +432,9 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
             if let Some(v) = body["theme"].as_u64().filter(|t| *t <= 2) {
                 s.theme = v as usize;
             }
+            if let Some(v) = body["read_with_model"].as_bool() {
+                s.read_with_model = v;
+            }
             if let Some(v) = body["results"].as_u64() {
                 s.results = v.clamp(1, 50) as usize;
             }

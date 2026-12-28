@@ -49,6 +49,7 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<Page>, Problem> {
                         number: Some(number),
                         label: None,
                         text,
+                        places: Vec::new(),
                     });
                 }
             }

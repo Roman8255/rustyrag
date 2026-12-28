@@ -53,6 +53,13 @@ Files are untrusted input: there are limits on file size (100 MB), unpacked size
 spreadsheet cells, PDFs are checked for loops before parsing, and each file is parsed on a thread of its own so that a
 parser panic only fails that file.
 
+### With the reading model
+
+When OXR is downloaded, PDF pages and pictures are not read by `ingest` alone. The engine starts a thread
+(`engine/src/worker/scan.rs`) that draws each page, asks the model (`models/src/ocr.rs`) for blocks of text with their
+rectangles, and sends the pages back, so searching does not wait. Passages keep the rectangles (`chunks.places`), and
+`Hit::places` and `Passage::places` hand them to whatever shows the page.
+
 ## Search
 
 - **Words:** FTS5 with BM25, diacritics ignored. Stop words are dropped and likely Slovak endings are cut, so that

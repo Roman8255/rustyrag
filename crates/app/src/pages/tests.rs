@@ -44,6 +44,7 @@ fn hit(id: i64, page: Option<u32>, label: Option<&str>, text: &str) -> Hit {
         score: 1.0,
         found_by: vec![WORDS.into(), FAKE_EMBED_A.into()],
         focus: String::new(),
+        places: Vec::new(),
     }
 }
 

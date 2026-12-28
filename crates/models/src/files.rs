@@ -163,6 +163,28 @@ pub(crate) static MODELS: &[Model] = &[
             file("tokenizer_config.json", 1203),
         ],
     },
+    // OXR Open Source License (SoMark): free under USD 2M of funding and yearly revenue, and the
+    // app must say "Powered by SoMark OXR". An int8 ONNX export of SoMarkAI/OXR-1.0.
+    Model {
+        id: "oxr",
+        name: "SoMark OXR 1.0",
+        kind: ModelKind::Read,
+        about: "Reads scans, pictures and PDF pages and remembers where each piece of text stands. Reading takes much longer. Powered by SoMark OXR: github.com/SoMarkAI/OXR",
+        recommended: false,
+        repo: "XDcobra/OXR-1.0-ONNX",
+        revision: "9f0921ef0594e2c95188cdb32014c23eef4db0d6",
+        files: &[
+            checked("onnx/int8/decoder.onnx", 224_037, "d1be8b9fed042ae254127682f63ec5bc03e24b4a93369a45ea1c032bd4e229df"),
+            checked("onnx/int8/decoder.onnx_data", 687_493_120, "a731a578c0b1c0e41e3bb39eae1928c1cde1ea34ec9ed1d7ab9f22b487692478"),
+            checked("onnx/int8/embedding.onnx", 8_793, "c5047a36c13c0f16282a39cf02239dc3d4d5c356136c3665635f1f806273d258"),
+            checked("onnx/int8/layout.onnx", 78_562_454, "4f33868958df90dea1b7d7547e2ba3f60321dd624723abef570ca0cb00d80e07"),
+            checked("onnx/int8/tokenizer.json", 11_422_654, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+            checked("onnx/int8/vision_encoder.onnx", 218_611, "06403c8f47abf7f4ce3f23ef2d84d95673f173404b2d58bef001c252909f8a54"),
+            checked("onnx/int8/vision_encoder.onnx_data", 474_186_240, "469425ebdfb3d974d4bf89bfb6f70fe956d9ba4d25d8ee51afa0bcdcf03acb9c"),
+            checked("onnx/int8/visual_head.onnx", 1_372, "00efb98a2d376b8baf76eb2b5f2ef9efdb7838ce4a46fe8f47448072b0005ab7"),
+            checked("onnx/int8/visual_head.onnx_data", 264_757_248, "8065eb05ed8217c0a3b34936bb68d2a5d9b0980e30454cba10a73f926cee8f06"),
+        ],
+    },
     // Gemma Terms of Use
     Model {
         id: "gemma-3-4b",
@@ -199,7 +221,7 @@ pub(crate) static MODELS: &[Model] = &[
 pub(crate) fn available() -> impl Iterator<Item = &'static Model> {
     MODELS
         .iter()
-        .filter(|m| cfg!(feature = "llm") || m.kind == ModelKind::Search)
+        .filter(|m| cfg!(feature = "llm") || matches!(m.kind, ModelKind::Search | ModelKind::Read))
 }
 
 pub(crate) fn find(id: &str) -> anyhow::Result<&'static Model> {

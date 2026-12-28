@@ -321,6 +321,7 @@ pub fn model_offer(
                     ModelKind::Search => s.search_models.push(m.info.id.into()),
                     ModelKind::Answer => s.answer_model = Some(m.info.id.into()),
                     ModelKind::Rerank => s.rerank = true,
+                    ModelKind::Read => {}
                 }
                 out.push(Cmd::Settings(s));
             }

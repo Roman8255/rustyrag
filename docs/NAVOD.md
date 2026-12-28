@@ -29,7 +29,8 @@ Máte tri možnosti:
 - stlačte **Vybrať súbory**,
 - stlačte **Vybrať priečinok**.
 
-Program prečíta PDF, Word (súbory s koncovkou `.docx`), Excel, CSV a obyčajné textové súbory.
+Program prečíta PDF, Word (súbory s koncovkou `.docx`), Excel, CSV a obyčajné textové súbory. Fotografie a skeny
+(PNG, JPG) prečíta až po stiahnutí modelu na čítanie na stránke **Modely**.
 
 Na stránke **Dokumenty** uvidíte pri každom súbore, ako je na tom. Keď sa tam napíše **Pripravené na hľadanie**,
 je hotový.
@@ -71,7 +72,8 @@ Program vie z nájdených úryvkov napísať krátku odpoveď. Na stránke **Mod
 ## Časté otázky
 
 **Súbor sa nedá prečítať, píše „V tomto súbore nie je žiadny text“.**
-Je to asi sken alebo fotografia. Také súbory program zatiaľ neprečíta. Skúste pridať pôvodný súbor, napríklad PDF
+Je to asi sken alebo fotografia. Na stránke **Modely** si stiahnite model na čítanie skenov (1,5 GB); program ich
+potom prečíta, asi 20 sekúnd na plnú stranu. Lepšie výsledky dá pôvodný súbor, napríklad PDF
 priamo z účtovného programu alebo Word.
 
 **Mám starý Word (`.doc`).**

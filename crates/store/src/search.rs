@@ -1,4 +1,5 @@
 //! One ranked list per query vector and one for words, merged by rank.
+use crate::places;
 use crate::text::{fts_query, near_copy, runs};
 use anyhow::Result;
 use rusqlite::{params, Connection};
@@ -68,7 +69,7 @@ pub(crate) fn search(
     ranked.extend(spare);
 
     let mut load = tx.prepare_cached(
-        "SELECT c.doc, d.name, c.page, c.label, c.text FROM chunks c JOIN documents d ON d.id = c.doc WHERE c.id = ?1",
+        "SELECT c.doc, d.name, c.page, c.label, c.text, c.places FROM chunks c JOIN documents d ON d.id = c.doc WHERE c.id = ?1",
     )?;
     let (mut hits, mut taken, mut copies) = (Vec::new(), Vec::new(), Vec::new());
     for (chunk_id, (score, found_by)) in ranked {
@@ -86,6 +87,7 @@ pub(crate) fn search(
                 score,
                 found_by,
                 focus: String::new(),
+                places: places::column(r.get(5)?),
             })
         })?;
         let words = runs(&hit.text);

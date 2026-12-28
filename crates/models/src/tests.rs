@@ -192,7 +192,8 @@ fn catalog_is_honest_and_complete() {
     assert_eq!(search, 3);
     assert_eq!(
         catalog.len() - search,
-        1 + if cfg!(feature = "llm") { 2 } else { 0 }
+        // the reading model; with llama.cpp also the sorting and the two answer models
+        1 + if cfg!(feature = "llm") { 3 } else { 0 }
     );
     assert_eq!(
         catalog
@@ -269,6 +270,7 @@ fn passage_text_cannot_forge_the_slot() {
         score: 0.0,
         found_by: Vec::new(),
         focus: String::new(),
+        places: Vec::new(),
     };
     let quoted = prompt::passage(2, &hit);
     assert!(quoted.starts_with("[2] (a b.pdf, page 3)\n"));
@@ -367,6 +369,7 @@ fn slovak_question_is_answered_with_a_citation() {
         score: 1.0,
         found_by: Vec::new(),
         focus: String::new(),
+        places: Vec::new(),
     };
     let hits = [
         hit("Employees are entitled to 25 days of paid holiday a year. Unused days move to the next year and \

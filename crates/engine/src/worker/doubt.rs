@@ -199,6 +199,7 @@ mod tests {
             score: 0.0,
             found_by: Vec::new(),
             focus: String::new(),
+            places: Vec::new(),
         }
     }
 

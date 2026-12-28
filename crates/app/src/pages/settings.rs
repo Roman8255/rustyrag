@@ -98,6 +98,35 @@ fn data(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     });
 }
 
+/// The choice between the text inside a file and the reading model.
+fn reading(ui: &mut egui::Ui, view: &View, new: &mut Settings, out: &mut Vec<Cmd>) {
+    let Some(m) = view.models.iter().find(|m| m.info.kind == ModelKind::Read) else {
+        return;
+    };
+    widgets::card(ui, |ui| {
+        widgets::heading(ui, "How to read PDF files and photos");
+        widgets::muted(
+            ui,
+            "After you change it, your PDF files and photos are read again.",
+        );
+        let names: Vec<String> = ["With the reading model", "Only the text inside the file"]
+            .iter()
+            .map(|n| crate::i18n::tr(n))
+            .collect();
+        let mut i = usize::from(!new.read_with_model);
+        if widgets::seg(ui, "read_how", &mut i, &names) {
+            new.read_with_model = i == 0;
+        }
+        if new.read_with_model && !m.installed {
+            widgets::muted(
+                ui,
+                "The reading model is not downloaded yet. Until then the text inside the file is used.",
+            );
+            ui.push_id(m.info.id, |ui| super::download_controls(ui, m, out));
+        }
+    });
+}
+
 /// Every model: whether it is on this computer, and the button that fits.
 fn models(
     ui: &mut egui::Ui,
@@ -107,6 +136,7 @@ fn models(
     out: &mut Vec<Cmd>,
 ) {
     let p = pal(ui);
+    reading(ui, view, new, out);
     for (kind, title) in [
         (ModelKind::Search, "Search by meaning"),
         (ModelKind::Rerank, "Better order of results"),
@@ -147,14 +177,16 @@ fn models(
                         ModelKind::Search => new.search_models.iter().any(|x| x == id),
                         ModelKind::Answer => new.answer_model.as_deref() == Some(id),
                         ModelKind::Rerank => new.rerank,
+                        ModelKind::Read => new.read_with_model,
                     };
                     ui.horizontal(|ui| {
-                        if widgets::switch(ui, on, "Use this model") {
+                        if kind != ModelKind::Read && widgets::switch(ui, on, "Use this model") {
                             match kind {
                                 ModelKind::Search if on => new.search_models.retain(|x| x != id),
                                 ModelKind::Search => new.search_models.push(id.into()),
                                 ModelKind::Answer => new.answer_model = (!on).then(|| id.into()),
                                 ModelKind::Rerank => new.rerank = !on,
+                                ModelKind::Read => {}
                             }
                         }
                         if widgets::button(ui, "Remove", Kind::Danger).clicked() {

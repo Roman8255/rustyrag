@@ -11,6 +11,10 @@ anyhow = "1.0.105"
 fastembed = { version = "8", default-features = false, features = ["ort-download-binaries-native-tls", "onig"] }
 rustyrag-core = { version = "0.1.0", path = "../core" }
 llama-cpp-2 = { version = "0.1.161", optional = true }
+# page pictures for the text reading model
+image = { version = "0.25", default-features = false }
+# the version fastembed uses, for the text reading model, which fastembed does not know
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["ndarray", "std", "api-24"] }
 sha2 = "0.11.3"
 # the version fastembed uses; named here to count tokens with the models' own tokenizers
 tokenizers = { version = "1.0", default-features = false }
@@ -29,3 +33,6 @@ llama-cpp-2 = { version = "0.1.161", optional = true, features = ["metal"] }
 [[example]]
 name = "metal"
 required-features = ["llm"]
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

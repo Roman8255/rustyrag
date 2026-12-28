@@ -1,5 +1,6 @@
 //! The library database: documents, passages, vectors and both kinds of search.
 //! One SQLite file. Several `Store`s may be open on it at once (one per thread).
+mod places;
 mod reading;
 mod search;
 mod stats;
@@ -16,7 +17,7 @@ pub use stats::{Counter, SearchRecord};
 pub use text::{content_words, words as folded_words};
 
 /// Raise together with a migration step in [`Store::open`].
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 /// Raised when passages are embedded differently: what an older version made is then done again.
 const VECTORS_VERSION: i64 = 4;
 
@@ -97,6 +98,19 @@ impl Store {
             "CREATE TABLE IF NOT EXISTS queries (model TEXT NOT NULL, query TEXT NOT NULL, vec BLOB NOT NULL, used INTEGER NOT NULL, UNIQUE (model, query));
              CREATE TABLE IF NOT EXISTS history (query TEXT PRIMARY KEY, used INTEGER NOT NULL);",
         )?;
+        // 2: where the text of a passage stands on its page
+        if version < 2 {
+            tx.execute_batch(
+                "ALTER TABLE chunks ADD COLUMN places TEXT; PRAGMA user_version = 2;",
+            )?;
+        }
+        // which reading model a document was read with; empty or NULL: none
+        let noted = tx
+            .prepare("SELECT 1 FROM pragma_table_info('documents') WHERE name = 'read_by'")?
+            .exists([])?;
+        if !noted {
+            tx.execute_batch("ALTER TABLE documents ADD COLUMN read_by TEXT;")?;
+        }
         stats::prepare(&tx)?;
         // where a file came from, to notice later changes; added to older libraries too
         let tracked = tx
@@ -175,6 +189,26 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Note which reading model a document was read with, empty for none.
+    pub fn set_read_by(&mut self, doc: i64, model: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE documents SET read_by = ?2 WHERE id = ?1",
+            params![doc, model],
+        )?;
+        Ok(())
+    }
+
+    /// The reading model a document was read with, empty for none.
+    pub fn read_by(&self, doc: i64) -> Result<String> {
+        let model: Option<Option<String>> = self
+            .db
+            .query_row("SELECT read_by FROM documents WHERE id = ?1", [doc], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(model.flatten().unwrap_or_default())
     }
 
     /// `(document, its origin, time seen, size read)` of every document with a known origin.
@@ -555,11 +589,13 @@ impl Store {
 /// The word index has no foreign key, so it is emptied by hand, before the passages go.
 fn replace_chunks(tx: &Transaction, doc: i64, name: &str, chunks: &[Chunk]) -> Result<()> {
     delete_chunks(tx, doc)?;
-    let mut chunk =
-        tx.prepare("INSERT INTO chunks (doc, ord, page, label, text) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+    let mut chunk = tx.prepare(
+        "INSERT INTO chunks (doc, ord, page, label, text, places) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
     let mut word = tx.prepare("INSERT INTO words (rowid, name, text) VALUES (?1, ?2, ?3)")?;
     for (ord, c) in chunks.iter().enumerate() {
-        let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text])?;
+        let places = places::write(&c.places);
+        let id = chunk.insert(params![doc, ord as i64, c.page, c.label, c.text, places])?;
         word.execute(params![id, name, c.text])?;
     }
     tx.execute(

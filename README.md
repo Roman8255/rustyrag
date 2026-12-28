@@ -105,6 +105,7 @@ Downloaded from Hugging Face only when you press the button, pinned to a fixed r
 | BGE-M3 (int8) | search by meaning | 588 MB | MIT |
 | Gemma 3 4B (Q4_K_M, recommended) | written answers | 2.5 GB | [Gemma Terms of Use](THIRD_PARTY.md#gemma-notice) |
 | Qwen3 8B (Q4_K_M) | written answers | 5.0 GB | Apache-2.0 |
+| SoMark OXR 1.0 (int8, unofficial export) | reading scans, photos and PDF pages | 1.5 GB | [OXR Open Source License](THIRD_PARTY.md#oxr-notice) |
 
 **How good the search and the answers are with these models has not been measured yet**, neither for Slovak nor for
 English.
@@ -186,7 +187,11 @@ clippy, shellcheck and actionlint, `cargo deny` (vulnerable or wrongly licensed 
 
 ## Known limits
 
-- **Scanned PDFs and photos are not read** (no OCR). Old Word `.doc` files are not read.
+- Scanned PDFs and photos (PNG, JPEG) are read only after you download the reading model (OXR, 1.5 GB). With it,
+  every PDF page is read from its picture, also where the PDF has its own text. It was tried only on made-up
+  Slovak pages on one Apple Silicon Mac: about 20 seconds for a full page, up to 4 GB of memory, and some wrong
+  letters, mostly `ľ ĺ ŕ ô`.
+- Old Word `.doc` files are not read.
 - From Word files only the main text is read: no page numbers, headers, footers or footnotes.
 - A file over 100 MB cannot be read, and at most 20 MB of text is taken from one file.
 - Later changes to your original file are not picked up: remove the document and add it again.
@@ -201,7 +206,7 @@ clippy, shellcheck and actionlint, `cargo deny` (vulnerable or wrongly licensed 
 ## Roadmap
 
 Planned, **not built yet**: a guided first start, nicer results with a preview, a local overview page, help for
-bookkeeping (invoices and due dates), OCR for scans, watched folders, backups and a signed app.
+bookkeeping (invoices and due dates), showing on the page where a passage was found, watched folders, backups and a signed app.
 See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Rýchly návod
@@ -211,7 +216,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 3. **Hľadajte.** Napíšte slovo alebo celú otázku, napríklad „Kedy sa platí nájom?“, a stlačte Enter.
    Tlačidlom *Otvoriť súbor* si dokument otvoríte.
 
-Vaše originály sa nemenia a dokumenty sa nikam neposielajú. Skeny a fotografie program zatiaľ neprečíta.
+Vaše originály sa nemenia a dokumenty sa nikam neposielajú. Skeny a fotografie prečíta po stiahnutí modelu na čítanie (stránka Modely).
 Celý návod: [docs/NAVOD.md](docs/NAVOD.md).
 
 ## Contributing

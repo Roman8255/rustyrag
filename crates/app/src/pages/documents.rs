@@ -99,15 +99,19 @@ fn queue(ui: &mut egui::Ui, q: &rustyrag_engine::Queue) {
 }
 
 /// What went wrong, and what she can do.
-fn problem(p: &Problem) -> (&'static str, &'static str) {
+fn problem(p: &Problem, can_read: bool) -> (&'static str, &'static str) {
     match p {
         Problem::Unsupported => (
             "This kind of file cannot be read.",
             "Save it as PDF, Word, Excel or text and add that file.",
         ),
+        Problem::NoText if can_read => (
+            "No text was found in this file.",
+            "Add a sharper scan or photo, or a version with real text.",
+        ),
         Problem::NoText => (
             "There is no text in this file. It is probably a scan or a photo.",
-            "Add a version with real text, for example the original PDF or Word file.",
+            "Download the model for reading scans on the Models page, or switch reading with it on in Settings, then press Try again.",
         ),
         Problem::Missing => (
             "The library copy of this file is gone.",
@@ -210,7 +214,14 @@ fn status(ui: &mut egui::Ui, view: &View, d: &Document, out: &mut Vec<Cmd>) {
             });
         }
         DocStatus::Failed(why) => {
-            let (what, todo) = problem(why);
+            let (what, todo) = problem(
+                why,
+                view.models.iter().any(|m| {
+                    m.installed
+                        && m.info.kind == rustyrag_core::ModelKind::Read
+                        && view.settings.read_with_model
+                }),
+            );
             let r = ui.label(widgets::rt(what, 14.5, p.ink));
             if let Problem::Unreadable(technical) = why {
                 r.on_hover_text(technical);

@@ -9,6 +9,50 @@ pub struct Page {
     /// Sheet name and the like.
     pub label: Option<String>,
     pub text: String,
+    /// Where the parts of `text` stand on the page; empty when not known.
+    pub places: Vec<Place>,
+}
+
+/// A rectangle on a page, as parts of its width and height, from the top left corner.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub struct Area {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
+/// Which bytes of a text stand where on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub struct Place {
+    pub from: usize,
+    pub to: usize,
+    pub area: Area,
+}
+
+/// A drawn page or a photo: three bytes (red, green, blue) for each dot, row by row.
+#[derive(Clone, Debug, Default)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+}
+
+/// One block of text found on a picture of a page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub area: Area,
+    pub text: String,
+}
+
+/// Reads the text of a page from its picture and says where each block stands.
+pub trait Reader: Send {
+    /// Blocks in the order they are read. `go_on` is asked often; `false` stops with an error.
+    fn read(
+        &mut self,
+        page: &Picture,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> anyhow::Result<Vec<Found>>;
 }
 
 /// A piece of a page that is searched and quoted as one.
@@ -17,6 +61,8 @@ pub struct Chunk {
     pub page: Option<u32>,
     pub label: Option<String>,
     pub text: String,
+    /// Where the parts of `text` stand on the page; empty when not known.
+    pub places: Vec<Place>,
 }
 
 /// Why a file could not be taken in. The window turns each into a plain sentence.
@@ -66,11 +112,13 @@ pub struct Block {
 }
 
 /// Where in the text of its [`Block`] a passage lies, in bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Passage {
     pub chunk: i64,
     pub from: usize,
     pub to: usize,
+    /// Where its parts stand on the page, in bytes of the [`Block`] text; empty when not known.
+    pub places: Vec<Place>,
 }
 
 /// One found passage.
@@ -89,6 +137,10 @@ pub struct Hit {
     /// The sentence of `text` closest to the question, empty when not known.
     #[serde(default)]
     pub focus: String,
+    /// Where the parts of `text` stand on the page, in its bytes; empty when not known. The one
+    /// holding `focus` is the place to mark.
+    #[serde(default)]
+    pub places: Vec<Place>,
 }
 
 /// What an answer model replies, alone, when the passages do not hold the answer.
@@ -149,6 +201,8 @@ pub enum ModelKind {
     Answer,
     /// Puts what was found into a better order.
     Rerank,
+    /// Reads scans, pictures and pages.
+    Read,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -173,6 +227,7 @@ pub trait ModelProvider: Send + Sync {
     fn load_embedder(&self, id: &str) -> anyhow::Result<Box<dyn Embedder>>;
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>>;
     fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>>;
+    fn load_reader(&self, id: &str) -> anyhow::Result<Box<dyn Reader>>;
 }
 
 /// Where the library lives: `RUSTYRAG_DATA`, else the usual place of the system.

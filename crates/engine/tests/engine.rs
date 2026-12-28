@@ -1,5 +1,6 @@
 use rustyrag_core::{
-    DocStatus, FakeModels, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, FAKE_RERANK, WORDS,
+    DocStatus, FakeModels, Problem, FAKE_ANSWER, FAKE_EMBED_A, FAKE_EMBED_B, FAKE_PAGE, FAKE_READ,
+    FAKE_RERANK, WORDS,
 };
 use rustyrag_engine::{Cmd, Engine, View};
 use std::sync::Arc;
@@ -291,3 +292,67 @@ fn one_document_is_read_and_searched_without_touching_the_main_search() {
     e.stop();
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn a_picture_is_read_once_the_reading_model_is_there_and_keeps_positions() {
+    let tmp = std::env::temp_dir().join(format!("rustyrag-scan-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let file = tmp.join("sken.png");
+    // one white dot
+    std::fs::write(&file, WHITE_DOT).unwrap();
+    let models = Arc::new(FakeModels::with_installed(&[]));
+    let e = Engine::start(tmp.join("data"), models, Arc::new(|| {})).unwrap();
+
+    e.send(Cmd::Add(vec![file]));
+    wait(&e, "a picture without the model", |v| {
+        v.documents.len() == 1 && v.documents[0].status == DocStatus::Failed(Problem::NoText)
+    });
+    // the model arrives: what could not be read before is read now
+    e.send(Cmd::Download(FAKE_READ.into()));
+    wait(&e, "reading", |v| {
+        v.documents[0].status == DocStatus::Ready && !v.busy
+    });
+    e.send(Cmd::Search {
+        query: "kaucii".into(),
+        models: vec![],
+        words: true,
+    });
+    let v = wait(&e, "search", |v| !v.search.hits.is_empty());
+    let hit = &v.search.hits[0];
+    assert!(hit.text.contains(FAKE_PAGE[1]), "{hit:?}");
+    let said: Vec<&str> = hit.places.iter().map(|p| &hit.text[p.from..p.to]).collect();
+    assert_eq!(said, FAKE_PAGE);
+    assert!(hit.places[0].area.y0 < hit.places[1].area.y0);
+    // switched off, it is read as before the model: a picture has no text then
+    let mut settings = e.view().settings;
+    assert!(settings.read_with_model);
+    settings.read_with_model = false;
+    e.send(Cmd::Settings(settings.clone()));
+    wait(&e, "reading without", |v| {
+        v.documents[0].status == DocStatus::Failed(Problem::NoText) && !v.busy
+    });
+    assert_eq!(e.view().documents[0].chunks, 0);
+    settings.read_with_model = true;
+    e.send(Cmd::Settings(settings));
+    wait(&e, "reading again", |v| {
+        v.documents[0].status == DocStatus::Ready && !v.busy
+    });
+    // removing the model takes nothing that was read with it
+    e.send(Cmd::RemoveModel(FAKE_READ.into()));
+    wait(&e, "removal", |v| {
+        v.models
+            .iter()
+            .all(|m| m.info.id != FAKE_READ || !m.installed)
+    });
+    assert_eq!(e.view().documents[0].status, DocStatus::Ready);
+    let _ = std::fs::remove_dir_all(tmp);
+}
+
+const WHITE_DOT: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x7e, 0x9b,
+    0x55, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0x0f, 0x00, 0x01,
+    0x01, 0x01, 0x00, 0xb1, 0x38, 0xf6, 0x14, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+    0x42, 0x60, 0x82,
+];

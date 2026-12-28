@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 use tiny_http::Request;
 
 /// The kinds the engine reads (`rustyrag_ingest::EXTENSIONS`); others are refused at once.
-const EXTENSIONS: &[&str] = &["pdf", "docx", "xlsx", "xls", "ods", "csv", "txt", "md"];
+const EXTENSIONS: &[&str] = &[
+    "pdf", "docx", "xlsx", "xls", "ods", "csv", "txt", "md", "png", "jpg", "jpeg",
+];
 /// A file the engine never copies (a failure) is given up on after this long.
 const GIVE_UP: Duration = Duration::from_secs(60 * 60);
 

@@ -10,7 +10,7 @@ complete set.
 | [egui / eframe](https://github.com/emilk/egui) | window | MIT or Apache-2.0 |
 | Fonts bundled by egui (`epaint_default_fonts`) | text in the window | OFL-1.1, Ubuntu Font Licence 1.0, MIT or Apache-2.0 |
 | [rfd](https://github.com/PolyMeilex/rfd) | file dialogs | MIT |
-| [image](https://github.com/image-rs/image) | screenshots | MIT or Apache-2.0 |
+| [image](https://github.com/image-rs/image) | screenshots, pictures to be read | MIT or Apache-2.0 |
 | [SQLite](https://sqlite.org) (bundled) | database, word search | public domain |
 | [rusqlite](https://github.com/rusqlite/rusqlite) | SQLite bindings | MIT |
 | [pdf-extract](https://github.com/jrmuizel/pdf-extract), [lopdf](https://github.com/J-F-Liu/lopdf) | PDF | MIT |
@@ -37,6 +37,14 @@ RustyRag does **not** ship any model. You download them yourself from Hugging Fa
 | BGE-M3 | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), int8 export [gpahal/bge-m3-onnx-int8](https://huggingface.co/gpahal/bge-m3-onnx-int8) | MIT |
 | Gemma 3 4B | Google, GGUF by [unsloth](https://huggingface.co/unsloth/gemma-3-4b-it-GGUF) | Gemma Terms of Use |
 | Qwen3 8B | [Qwen/Qwen3-8B-GGUF](https://huggingface.co/Qwen/Qwen3-8B-GGUF) | Apache-2.0 |
+| OXR 1.0 | [SoMarkAI/OXR-1.0](https://huggingface.co/SoMarkAI/OXR-1.0), int8 export [XDcobra/OXR-1.0-ONNX](https://huggingface.co/XDcobra/OXR-1.0-ONNX) | OXR Open Source License |
+
+## OXR notice
+
+Powered by [SoMark OXR](https://github.com/SoMarkAI/OXR). The OXR Open Source License is Apache-2.0 with added terms:
+whoever has more than 2 million US dollars of total funding or yearly revenue needs a commercial licence from SoMark,
+and a product or service offered to others has to say "Powered by SoMark OXR". Read the
+[full licence](https://huggingface.co/SoMarkAI/OXR-1.0/blob/main/LICENSE) before using it for business.
 
 ## Gemma notice
 

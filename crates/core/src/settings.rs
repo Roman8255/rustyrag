@@ -14,6 +14,9 @@ pub struct Settings {
     pub answer_model: Option<String>,
     /// Sort what was found with the sorting model, when it is downloaded.
     pub rerank: bool,
+    /// Read PDF files and photos with the reading model, when it is downloaded. Off: only the
+    /// text inside the file, as before there was such a model.
+    pub read_with_model: bool,
     /// How many of the best passages the sorting model reads.
     pub candidates: usize,
     /// How many passages a search shows.
@@ -46,6 +49,7 @@ impl Default for Settings {
             search_models: Vec::new(),
             answer_model: None,
             rerank: true,
+            read_with_model: true,
             candidates: 80,
             results: 8,
             search_ms: PRESETS[1].1,

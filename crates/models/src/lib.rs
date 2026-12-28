@@ -9,6 +9,7 @@ mod embed;
 mod files;
 #[cfg(feature = "llm")]
 mod llama;
+mod ocr;
 #[cfg(any(feature = "llm", test))]
 // without `llm` only the tests look at it, and they do not use all of it
 #[cfg_attr(not(feature = "llm"), allow(dead_code))]
@@ -20,7 +21,7 @@ mod tests;
 
 use anyhow::Context;
 use files::Model;
-use rustyrag_core::{Answerer, Embedder, ModelInfo, ModelKind, ModelProvider, Reranker};
+use rustyrag_core::{Answerer, Embedder, ModelInfo, ModelKind, ModelProvider, Reader, Reranker};
 use std::path::PathBuf;
 
 pub struct LocalModels {
@@ -76,6 +77,11 @@ impl ModelProvider for LocalModels {
         #[cfg(not(feature = "llm"))]
         let loaded = rerank::load(model, &self.dir.join(model.id));
         loaded.with_context(|| format!("loading {id}"))
+    }
+
+    fn load_reader(&self, id: &str) -> anyhow::Result<Box<dyn Reader>> {
+        let model = self.installed_model(id, ModelKind::Read)?;
+        ocr::load(&self.dir.join(model.id)).with_context(|| format!("loading {id}"))
     }
 
     fn load_answerer(&self, id: &str) -> anyhow::Result<Box<dyn Answerer>> {

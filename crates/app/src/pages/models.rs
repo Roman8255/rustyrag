@@ -20,6 +20,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     for (kind, head, body) in [
         (ModelKind::Search, "Search by meaning", "Finds passages even when they use other words. You can switch on several; their results are combined."),
         (ModelKind::Rerank, "Better order of results", "Reads the best finds once more, so the right one comes first even among many files."),
+        (ModelKind::Read, "Reading scans and pictures", "For PDF files and photos. A full page takes about 20 seconds."),
         (ModelKind::Answer, "Written answers", "Answers your question in a few sentences from the passages found. One is used at a time."),
     ] {
         let list: Vec<&ModelState> = view.models.iter().filter(|m| m.info.kind == kind).collect();
@@ -42,6 +43,8 @@ fn card(ui: &mut egui::Ui, view: &View, m: &ModelState, st: &mut UiState, out: &
         ModelKind::Search => view.settings.search_models.iter().any(|s| s == id),
         ModelKind::Answer => view.settings.answer_model.as_deref() == Some(id),
         ModelKind::Rerank => view.settings.rerank,
+        // downloaded is enough: it is used whenever there is a page to read
+        ModelKind::Read => view.settings.read_with_model,
     };
     let active = m.installed && on;
     widgets::tinted(
@@ -73,13 +76,15 @@ fn card(ui: &mut egui::Ui, view: &View, m: &ModelState, st: &mut UiState, out: &
                 return;
             }
             ui.horizontal(|ui| {
-                if widgets::switch(ui, on, "Use this model") {
+                // the reading model has no switch
+                if m.info.kind != ModelKind::Read && widgets::switch(ui, on, "Use this model") {
                     let mut s = view.settings.clone();
                     match m.info.kind {
                         ModelKind::Search if on => s.search_models.retain(|x| x != id),
                         ModelKind::Search => s.search_models.push(id.into()),
                         ModelKind::Answer => s.answer_model = (!on).then(|| id.into()),
                         ModelKind::Rerank => s.rerank = !on,
+                        ModelKind::Read => {}
                     }
                     out.push(Cmd::Settings(s));
                 }

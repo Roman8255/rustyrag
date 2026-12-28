@@ -3909,6 +3909,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "hayro",
+ "image",
  "lopdf",
  "pdf-extract",
  "quick-xml 0.43.0",
@@ -3922,7 +3923,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "fastembed",
+ "image",
  "llama-cpp-2",
+ "ort",
  "rustyrag-core",
  "sha2 0.11.3",
  "tokenizers",

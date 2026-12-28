@@ -68,6 +68,7 @@ pub fn preview(path: &Path) -> Result<Preview, Problem> {
             }
             "csv" => Preview::Pieces(vec![table(sheet::csv_rows(&text::decode(&bytes)?))]),
             "txt" | "md" => Preview::Pieces(plain(&text::decode(&bytes)?, ext == "md")),
+            "png" | "jpg" | "jpeg" => Preview::Pieces(vec![Piece::Picture(bytes)]),
             _ => return Err(Problem::Unsupported),
         })
     })

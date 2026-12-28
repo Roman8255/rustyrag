@@ -23,6 +23,21 @@ They run with ONNX Runtime on the processor. A passage longer than 512 tokens is
 They run with llama.cpp: on the graphics chip on macOS, on the processor elsewhere. They need several GB of memory; how much
 exactly has not been measured.
 
+## Reading scans and pictures
+
+| Id | Download | Source on Hugging Face | Licence |
+|---|---|---|---|
+| `oxr` | 1.5 GB | `XDcobra/OXR-1.0-ONNX`, an unofficial int8 export of `SoMarkAI/OXR-1.0` | [OXR Open Source License](../THIRD_PARTY.md#oxr-notice) |
+
+Once downloaded it is used for every PDF, PNG and JPEG, also those already in the library. *Settings → Models*
+switches back to the text inside the file; each change reads those files again. A layout model finds the
+blocks of a page, then each block is read, so every passage knows the rectangles it came from (parts of the page's
+width and height). Where a page cannot be read, the text the PDF carries itself is used.
+
+Tried on made-up Slovak pages on one Apple Silicon Mac (processor only): 7 s for a half-empty page, about 20 s for a
+full one, three pages in 57 s, up to 4 GB of memory, rectangles on the right places. Letters such as `ŕ ĺ ô Ľ` came out wrong in places. A PDF that has real text is read
+more exactly without this model.
+
 ## Quality
 
 **Not measured yet.** The tests use stand-in models, which only compare letters. Which model finds more in Slovak or

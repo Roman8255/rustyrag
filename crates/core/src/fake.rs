@@ -8,6 +8,37 @@ pub const FAKE_EMBED_A: &str = "test-a";
 pub const FAKE_EMBED_B: &str = "test-b";
 pub const FAKE_ANSWER: &str = "test-answer";
 pub const FAKE_RERANK: &str = "test-rerank";
+pub const FAKE_READ: &str = "test-read";
+/// What the stand-in reader "reads" from any picture, one block above the other.
+pub const FAKE_PAGE: [&str; 2] = [
+    "Skúšobný nadpis strany",
+    "Skúšobný odsek o nájomnom a kaucii.",
+];
+
+struct FakeReader;
+
+impl Reader for FakeReader {
+    fn read(
+        &mut self,
+        _page: &Picture,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> anyhow::Result<Vec<Found>> {
+        anyhow::ensure!(go_on(), "stopped");
+        Ok(FAKE_PAGE
+            .iter()
+            .zip([0.1, 0.3])
+            .map(|(text, y0)| Found {
+                area: Area {
+                    x0: 0.1,
+                    y0,
+                    x1: 0.9,
+                    y1: y0 + 0.1,
+                },
+                text: (*text).to_string(),
+            })
+            .collect())
+    }
+}
 
 #[derive(Default)]
 pub struct FakeModels {
@@ -173,6 +204,13 @@ impl ModelProvider for FakeModels {
                 "Stand-in for tests.",
                 true,
             ),
+            m(
+                FAKE_READ,
+                "Test reading",
+                ModelKind::Read,
+                "Stand-in for tests.",
+                false,
+            ),
         ]
     }
     fn installed(&self, id: &str) -> bool {
@@ -202,6 +240,14 @@ impl ModelProvider for FakeModels {
             },
         }))
     }
+    fn load_reader(&self, id: &str) -> anyhow::Result<Box<dyn Reader>> {
+        anyhow::ensure!(
+            self.installed(id) && id == FAKE_READ,
+            "{id} is not downloaded"
+        );
+        Ok(Box::new(FakeReader))
+    }
+
     fn load_reranker(&self, id: &str) -> anyhow::Result<Box<dyn Reranker>> {
         anyhow::ensure!(self.installed(id), "model not installed");
         Ok(Box::new(FakeReranker))

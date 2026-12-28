@@ -72,7 +72,7 @@
       <strong data-t="drop_here"></strong>
       <p class="muted" data-t="kinds"></p>
       <button type="button" class="primary" id="choose" data-t="choose"></button>
-      <input id="files" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.ods,.csv,.txt,.md" hidden>
+      <input id="files" type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.ods,.csv,.txt,.md,.png,.jpg,.jpeg" hidden>
     </div>
     <div id="uploads"></div>
     <div id="queue" class="card" hidden><p id="queue-title"></p><progress id="queue-bar" max="1"></progress><p id="queue-now"></p><p id="queue-next" class="muted"></p></div>
@@ -121,6 +121,8 @@
       <h2 data-t="models"></h2>
       <label><span data-t="answer_model"></span><select id="answer-model"></select></label>
       <div><span data-t="search_models"></span><div id="search-models"></div></div>
+      <label><span data-t="read_how"></span><select id="read-how"><option value="model" data-t="read_model"></option><option value="file" data-t="read_file"></option></select></label>
+      <p class="muted" data-t="read_note"></p>
     </div>
     <div class="card">
       <h2 data-t="theme"></h2>
