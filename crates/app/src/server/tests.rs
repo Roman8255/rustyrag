@@ -450,6 +450,8 @@ fn one_document_is_read_searched_and_downloaded_over_the_web() {
     let (status, body) = s.post("/api/find", ask.as_bytes());
     assert_eq!(status, 200);
     assert_eq!(json(body)["hits"][0]["doc_id"], id);
+    let odd = format!("{{\"doc\":{id},\"query\":\"nájomné\",\"models\":[\"../x\"]}}");
+    assert_eq!(s.post("/api/find", odd.as_bytes()).0, 200);
     // neither is seen by other visitors, nor counted as a search
     assert_eq!(s.view()["search"]["query"], "");
 

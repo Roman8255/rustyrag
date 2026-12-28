@@ -22,7 +22,7 @@ async function openDocument(hit) {
     doc.name = got.name;
     doc.blocks = got.blocks;
   } catch (e) {
-    doc.problem = e.message || t('failed');
+    doc.problem = e.message ? server(e.message) : t('failed');
   }
   drawDocument();
   jump();
@@ -39,7 +39,7 @@ async function lookAt() {
     doc.look = got;
   } catch (e) {
     if (doc.id !== id) return;
-    doc.look = { problem: e.message || t('failed') };
+    doc.look = { problem: e.message ? server(e.message) : t('failed') };
   }
   drawBody();
   jump();
