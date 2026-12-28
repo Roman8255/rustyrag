@@ -27,6 +27,7 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Reran
     let mut options = RerankInitOptionsUserDefined::default();
     options.max_length = MAX_TOKENS;
     options.auto_device = Some(AutoDevicePolicy::PreferCPU);
+    options.environment = Some(crate::runtime::environment()?);
     let inner = TextRerank::try_new_from_user_defined(
         UserDefinedRerankingModel::new(folder.join(file), tokenizer),
         options,

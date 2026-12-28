@@ -16,6 +16,7 @@ mod ocr;
 mod prompt;
 #[cfg(not(feature = "llm"))]
 mod rerank;
+mod runtime;
 #[cfg(test)]
 mod tests;
 

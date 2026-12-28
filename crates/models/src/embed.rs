@@ -63,6 +63,7 @@ pub(crate) fn load(model: &Model, folder: &Path) -> anyhow::Result<Box<dyn Embed
     };
     // the CPU: the same answers on every computer, and no slow first-time CoreML preparation
     let options = InitOptionsUserDefined::new()
+        .with_environment(crate::runtime::environment()?)
         .with_auto_device(AutoDevicePolicy::PreferCPU)
         .with_max_length(MAX_TOKENS);
     let (dim, engine) = match model.id {

@@ -473,8 +473,9 @@ impl Worker {
                 if self.settings.read_with_model != read_before {
                     // what is being read the old way is read the new way instead
                     self.give_up_scans();
-                    self.reread();
                 }
+                // also after "Try again": what a failing model left out is read now
+                self.reread();
             }
             Cmd::DismissNotice => lock(&self.view).notice = None,
         }

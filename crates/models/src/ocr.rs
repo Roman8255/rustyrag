@@ -54,7 +54,7 @@ pub(crate) struct Oxr {
 }
 
 pub(crate) fn load(folder: &Path) -> anyhow::Result<Box<dyn Reader>> {
-    let env = ort::init().with_telemetry(false).build()?;
+    let env = crate::runtime::environment()?;
     // the CPU, as for the search models: the same answers on every computer
     let session = |name: &str| -> anyhow::Result<Session> {
         Session::builder(&env)?

@@ -225,6 +225,11 @@ fn rail(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        // the bottom edge says either what the computer is doing or, when idle, the note
+        if view.busy {
+            activity(ui, view, st);
+            return;
+        }
         // painted in one piece: a row that wraps would grow past the bottom edge
         let note = ui.painter().layout(
             crate::i18n::tr("Everything stays on this computer."),
@@ -248,17 +253,12 @@ fn rail(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         );
         ui.painter()
             .galley(egui::pos2(r.left() + 28.0, r.top()), note.clone(), p.ink2);
-        ui.add_space(8.0);
-        activity(ui, view, st);
     });
 }
 
 /// What the computer is busy with, so that waiting is never a mystery.
 fn activity(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
     let p = pal(ui);
-    if !view.busy {
-        return;
-    }
     let preparing = view
         .documents
         .iter()
@@ -287,22 +287,32 @@ fn activity(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
     } else {
         (crate::i18n::tr("Working…"), Page::Documents)
     };
-    let r = widgets::tinted(ui, p.blue_soft, p.blue_soft, |ui| {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.add(
-                egui::Label::new(widgets::raw(text, 13.5, p.ink))
-                    .wrap()
-                    .selectable(false),
-            );
-        });
-        ui.min_rect()
-    });
-    let resp = ui.interact(
-        r.expand(16.0),
-        ui.scope_id().with("activity"),
+    // painted in one piece, like the note: a card that wraps would grow past the bottom edge
+    let words = ui.painter().layout(
+        text,
+        egui::FontId::proportional(13.5),
+        p.ink,
+        ui.available_width() - 60.0,
+    );
+    let (r, resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), words.size().y.max(20.0) + 28.0),
         egui::Sense::click(),
     );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words.text()));
+    ui.painter().rect_filled(r, 12.0, p.blue_soft);
+    egui::Spinner::new().paint_at(
+        ui,
+        egui::Rect::from_center_size(
+            egui::pos2(r.left() + 23.0, r.center().y),
+            egui::vec2(18.0, 18.0),
+        ),
+    );
+    ui.painter().galley(
+        egui::pos2(r.left() + 44.0, r.center().y - words.size().y / 2.0),
+        words.clone(),
+        p.ink,
+    );
+    widgets::focus_ring(ui, r, 12.0, &resp);
     if resp
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
