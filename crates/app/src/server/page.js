@@ -356,15 +356,16 @@ function showPassage(card) {
   card.scrollIntoView({ behavior: 'smooth' });
   let last = null;
   let still = 0;
-  let waited = 0;
+  const from = Date.now();
+  // timers, not animation frames: those all but stop in a window that is not being painted
   const look = () => {
     const top = card.getBoundingClientRect().top;
     still = last !== null && Math.abs(top - last) < 0.5 ? still + 1 : 0;
     last = top;
-    if (still < 8 && ++waited < 200) return requestAnimationFrame(look);
+    if (still < 3 && Date.now() - from < 2000) return setTimeout(look, 60);
     card.classList.add('flash');
   };
-  requestAnimationFrame(look);
+  setTimeout(look, 150);
 }
 
 // the three closest sentences, the documents' own words, as the answer itself
