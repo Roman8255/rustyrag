@@ -464,10 +464,7 @@ fn found(ui: &mut Ui, s: &Stats) {
 fn per_day(ui: &mut Ui, s: &Stats) {
     widgets::heading(ui, "Searches on each day, the last two weeks");
     if s.searches == 0 {
-        widgets::text(
-            ui,
-            "No searches yet. Looking while you type is not counted: press Enter.",
-        );
+        widgets::text(ui, "No searches yet. A search counts once you stop typing.");
         return;
     }
     let days: Vec<(u64, String)> = s
@@ -493,10 +490,7 @@ fn times(ui: &mut Ui, s: &Stats) {
     let p = pal(ui);
     widgets::heading(ui, "How long the latest searches took");
     if s.searches == 0 {
-        widgets::text(
-            ui,
-            "No searches yet. Looking while you type is not counted: press Enter.",
-        );
+        widgets::text(ui, "No searches yet. A search counts once you stop typing.");
         return;
     }
     let times: Vec<(u64, String)> = s.recent_ms.iter().map(|&ms| (ms, time(ms))).collect();

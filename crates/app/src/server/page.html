@@ -27,9 +27,8 @@
     <h1 data-t="search"></h1>
     <form id="form">
       <input id="query" type="search" autocomplete="off" data-placeholder="ask_here">
-      <button type="submit" class="primary" data-t="search"></button>
     </form>
-    <div class="filters"><span class="muted" data-t="search_by"></span><span id="filters"></span></div>
+    <details class="filters" id="filter-box"><summary id="filter-title"></summary><div id="filters"></div></details>
     <p class="muted" id="status"></p>
     <progress id="step" max="1" hidden></progress>
     <div id="best"></div>

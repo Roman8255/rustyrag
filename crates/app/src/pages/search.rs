@@ -52,6 +52,9 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
         if let Some(s) = &search.step {
             widgets::progress(ui, s.fraction);
         }
+    }
+    if search.searching && search.hits.is_empty() {
+        // nothing to show yet
     } else if search.query.is_empty() {
         start(ui, view, st, out);
     } else {
@@ -104,7 +107,7 @@ fn welcome(ui: &mut egui::Ui, st: &mut UiState) {
         ),
         (
             "Find what you need",
-            "Type a word or a whole question and press Enter.",
+            "Type a word or a whole question. Results appear by themselves.",
         ),
     ];
     ui.columns(3, |cols| {
@@ -144,11 +147,15 @@ fn welcome(ui: &mut egui::Ui, st: &mut UiState) {
 
 /// Seconds without a key press before the text typed so far is looked for.
 const PAUSE: f64 = 0.4;
+/// Seconds after which the typing is taken as finished: the careful search, with sorting.
+const FINISHED: f64 = 1.5;
 
 fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let id = egui::Id::unique("search-box");
     let focused = ui.memory(|m| m.has_focus(id));
+    // the thicker outline of the focused box takes its width from the margin, so nothing moves
+    let extra = i8::from(!focused);
     let stroke = egui::Stroke::new(
         if focused { 2.0 } else { 1.0 },
         if focused { p.blue } else { p.border },
@@ -157,7 +164,7 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
         .fill(p.surface)
         .stroke(stroke)
         .corner_radius(egui::CornerRadius::same(16))
-        .inner_margin(egui::Margin::symmetric(14, 9));
+        .inner_margin(egui::Margin::symmetric(14 + extra, 9 + extra));
     let mut go = false;
     frame.show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -169,10 +176,11 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                 p.ink2,
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                go |= widgets::button(ui, "Search", Kind::Primary).clicked();
                 if !st.query.is_empty() && widgets::close_button(ui, "Clear").clicked() {
                     st.query.clear();
                     st.search_focused = false;
+                    st.typed_at = None;
+                    st.finish_at = None;
                     out.push(super::search_cmd(view, st, String::new()));
                 }
                 let edit = egui::TextEdit::singleline(&mut st.query)
@@ -196,6 +204,7 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                 }
                 if r.changed() {
                     st.typed_at = Some(ui.input(|i| i.time));
+                    st.finish_at = st.typed_at;
                 }
             });
         });
@@ -215,6 +224,19 @@ fn search_box(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
                 .request_repaint_after(std::time::Duration::from_secs_f64(PAUSE - waited));
         }
     }
+    // no button to press: a longer pause counts as Enter
+    if let Some(at) = st.finish_at {
+        let waited = ui.input(|i| i.time) - at;
+        if go || st.query.trim().chars().count() < 3 {
+            st.finish_at = None;
+        } else if waited >= FINISHED {
+            st.finish_at = None;
+            go = true;
+        } else {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(FINISHED - waited));
+        }
+    }
     if go && !st.query.trim().is_empty() {
         st.expanded.clear();
         st.scroll_to = None;
@@ -228,45 +250,112 @@ fn filters(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
     if models.is_empty() {
         return;
     }
-    let p = pal(ui);
     let mut changed = false;
+    let all = models.len() + 1;
     let on_count = models
         .iter()
         .filter(|m| !st.off.contains(m.info.id))
         .count()
         + usize::from(!st.words_off);
-    widgets::row(ui, |ui| {
-        ui.label(widgets::rt("Search by:", 14.0, p.ink2));
-        let on = !st.words_off;
-        let tip = crate::i18n::tr("Finds the words you typed, also without accents.");
-        if widgets::chip(ui, &crate::i18n::tr("exact words"), on)
-            .on_hover_text(tip)
-            .clicked()
-            && !(on && on_count == 1)
-        {
-            st.words_off = on;
-            changed = true;
-        }
-        for m in &models {
-            let on = !st.off.contains(m.info.id);
-            let label = crate::i18n::trf("meaning: {}", &[m.info.name]);
-            let tip = crate::i18n::tr("Finds passages that say the same thing in other words.");
+    let chosen = if on_count == all {
+        crate::i18n::tr("Search by: everything")
+    } else {
+        crate::i18n::trf(
+            "Search by: {} of {}",
+            &[&on_count.to_string(), &all.to_string()],
+        )
+    };
+    // room at the end for the small triangle, which the font does not have as a letter
+    let button = widgets::button_raw(ui, &format!("{chosen}      "), Kind::Secondary);
+    let tip = button.rect.right_center() - egui::vec2(18.0, 0.0);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            tip + egui::vec2(-5.0, -2.5),
+            tip + egui::vec2(5.0, -2.5),
+            tip + egui::vec2(0.0, 3.5),
+        ],
+        pal(ui).ink2,
+        egui::Stroke::NONE,
+    ));
+    egui::Popup::menu(&button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(430.0)
+        .show(|ui| {
+            ui.set_min_width(430.0);
+            let on = !st.words_off;
+            let title = crate::i18n::tr("Exact words");
+            let what = "Finds the words you typed, also without accents.";
             // the last one stays on: a search needs something to go by
-            if widgets::chip(ui, &label, on).on_hover_text(tip).clicked() && !(on && on_count == 1)
-            {
-                if on {
-                    st.off.insert(m.info.id.into());
-                } else {
-                    st.off.remove(m.info.id);
-                }
+            if option(ui, &title, what, on) && !(on && on_count == 1) {
+                st.words_off = on;
                 changed = true;
             }
-        }
-    });
+            for m in &models {
+                let on = !st.off.contains(m.info.id);
+                let title = crate::i18n::trf("Meaning: {}", &[m.info.name]);
+                let what = "Finds passages that say the same thing in other words.";
+                if option(ui, &title, what, on) && !(on && on_count == 1) {
+                    if on {
+                        st.off.insert(m.info.id.into());
+                    } else {
+                        st.off.remove(m.info.id);
+                    }
+                    changed = true;
+                }
+            }
+        });
     if changed && !view.search.query.is_empty() {
         st.expanded.clear();
         out.push(super::search_cmd(view, st, view.search.query.clone()));
     }
+}
+
+/// One line of the choice: a box to tick, what it is and what it does.
+fn option(ui: &mut egui::Ui, title: &str, what: &str, on: bool) -> bool {
+    let p = pal(ui);
+    let (r, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, title));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, 10.0, p.hover);
+    }
+    let tick = egui::Rect::from_center_size(
+        egui::pos2(r.left() + 22.0, r.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    if on {
+        ui.painter().rect_filled(tick, 6.0, p.blue);
+        icons::draw(
+            ui.painter(),
+            Icon::Check,
+            tick.shrink(3.0),
+            egui::Color32::WHITE,
+        );
+    } else {
+        ui.painter().rect_stroke(
+            tick,
+            6.0,
+            egui::Stroke::new(1.5, p.ink3),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let x = r.left() + 46.0;
+    ui.painter().text(
+        egui::pos2(x, r.center().y - 9.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(15.0),
+        p.ink,
+    );
+    ui.painter().text(
+        egui::pos2(x, r.center().y + 12.0),
+        egui::Align2::LEFT_CENTER,
+        crate::i18n::tr(what),
+        egui::FontId::proportional(12.5),
+        p.ink2,
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 /// The results were found while a model was still working through the documents.
@@ -323,7 +412,7 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Tips");
         for tip in [
-            "Type a name, a number or a few words, then press Enter.",
+            "Type a name, a number or a few words and wait a moment.",
             "You can also ask a whole question, in Slovak or English.",
             "Accents do not matter: “faktura” also finds “faktúra”.",
         ] {
@@ -395,38 +484,41 @@ fn sentences(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         } else {
             (p.surface, p.border)
         };
-        widgets::tinted(ui, fill, border, |ui| {
-            let size = if first { 21.0 } else { 16.0 };
-            ui.add(
-                egui::Label::new(
-                    widgets::raw(hit.focus.replace('\n', " "), size, p.ink)
-                        .line_height(Some(size * 1.45)),
-                )
-                .wrap()
-                .selectable(false),
+        let mut from = short(&hit.doc_name, 40);
+        if let Some(n) = hit.page {
+            from = format!(
+                "{from}  ·  {}",
+                crate::i18n::trf("Page {}", &[&n.to_string()])
             );
-            ui.add_space(2.0);
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                icons::draw(ui.painter(), Icon::File, r, p.blue);
-                let mut from = short(&hit.doc_name, 40);
-                if let Some(n) = hit.page {
-                    from = format!(
-                        "{from}  ·  {}",
-                        crate::i18n::trf("Page {}", &[&n.to_string()])
-                    );
-                }
-                ui.label(widgets::raw(from, 13.5, p.ink2));
-            });
-        });
-        if ui
-            .add(
-                egui::Label::new(widgets::rt("Show in the passage", 14.0, p.blue))
-                    .sense(egui::Sense::click()),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
+        }
+        let pressed = ui
+            .push_id(("sentence", hit.chunk_id), |ui| {
+                widgets::notched(
+                    ui,
+                    fill,
+                    border,
+                    "Show in the passage",
+                    |ui| {
+                        let (r, _) =
+                            ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                        icons::draw(ui.painter(), Icon::File, r, p.blue);
+                        ui.add(egui::Label::new(widgets::raw(from, 13.5, p.ink2)).truncate());
+                    },
+                    |ui| {
+                        let size = if first { 21.0 } else { 16.0 };
+                        ui.add(
+                            egui::Label::new(
+                                widgets::raw(hit.focus.replace('\n', " "), size, p.ink)
+                                    .line_height(Some(size * 1.45)),
+                            )
+                            .wrap()
+                            .selectable(false),
+                        );
+                    },
+                )
+            })
+            .inner;
+        if pressed {
             st.scroll_to = Some(i);
         }
     }
@@ -587,8 +679,13 @@ fn this_is_it(ui: &mut egui::Ui, view: &View, hit: &Hit, out: &mut Vec<Cmd>) {
 fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let top = ui.cursor().top();
-    widgets::card(ui, |ui| {
-        widgets::row(ui, |ui| {
+    let mut open = false;
+    open |= widgets::notched(
+        ui,
+        p.surface,
+        p.border,
+        "Open file",
+        |ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
             ui.painter().circle_filled(r.center(), 14.0, p.blue_soft);
             ui.painter().text(
@@ -598,77 +695,72 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, o
                 egui::FontId::proportional(14.0),
                 p.blue,
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::button(ui, "Open file", Kind::Secondary).clicked() {
-                    match view.documents.iter().find(|d| d.id == hit.doc_id) {
-                        Some(d) => st.requests.push(Request::Open(d.path.clone())),
-                        None => st.problem = Some("The file could not be opened."),
-                    }
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(
-                        egui::Label::new(widgets::raw(&hit.doc_name, 16.0, p.ink).strong())
-                            .truncate(),
-                    );
-                });
-            });
-        });
-        let mut meta = Vec::new();
-        if let Some(n) = hit.page {
-            meta.push(crate::i18n::trf("Page {}", &[&n.to_string()]));
-        }
-        if let Some(l) = &hit.label {
-            meta.push(crate::i18n::trf("Sheet: {}", &[l]));
-        }
-        // with one model in use "meaning" says it all; with several she sees which
-        let several = super::in_use(view).len() > 1;
-        let by: Vec<String> = hit
-            .found_by
-            .iter()
-            .map(|m| {
-                if m == WORDS {
-                    crate::i18n::tr("exact words")
-                } else if several {
-                    super::model_name(view, m)
-                } else {
-                    crate::i18n::tr("meaning")
-                }
-            })
-            .collect();
-        if !by.is_empty() {
-            meta.push(crate::i18n::trf("Found by: {}", &[&by.join(", ")]));
-        }
-        ui.label(widgets::raw(meta.join("  ·  "), 13.0, p.ink2));
-
-        let whole = st.expanded.contains(&hit.chunk_id);
-        let (text, long) = if whole {
-            (hit.text.clone(), true)
-        } else {
-            excerpt(&hit.text, &hit.focus, &view.search.query, 320)
-        };
-        let marks = marked(&text, &hit.focus, &view.search.query);
-        ui.add(
-            egui::Label::new(highlighted(&text, &marks, p))
-                .wrap()
-                .selectable(true),
-        );
-        if long {
-            let label = if whole {
-                "Show less"
-            } else {
-                "Show the whole passage"
-            };
-            let r = ui.add(
-                egui::Label::new(widgets::rt(label, 14.0, p.blue)).sense(egui::Sense::click()),
-            );
-            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-                && !st.expanded.remove(&hit.chunk_id)
-            {
-                st.expanded.insert(hit.chunk_id);
+            ui.add(egui::Label::new(widgets::raw(&hit.doc_name, 16.0, p.ink).strong()).truncate());
+        },
+        |ui| {
+            let mut meta = Vec::new();
+            if let Some(n) = hit.page {
+                meta.push(crate::i18n::trf("Page {}", &[&n.to_string()]));
             }
+            if let Some(l) = &hit.label {
+                meta.push(crate::i18n::trf("Sheet: {}", &[l]));
+            }
+            // with one model in use "meaning" says it all; with several she sees which
+            let several = super::in_use(view).len() > 1;
+            let by: Vec<String> = hit
+                .found_by
+                .iter()
+                .map(|m| {
+                    if m == WORDS {
+                        crate::i18n::tr("exact words")
+                    } else if several {
+                        super::model_name(view, m)
+                    } else {
+                        crate::i18n::tr("meaning")
+                    }
+                })
+                .collect();
+            if !by.is_empty() {
+                meta.push(crate::i18n::trf("Found by: {}", &[&by.join(", ")]));
+            }
+            ui.label(widgets::raw(meta.join("  ·  "), 13.0, p.ink2));
+
+            let whole = st.expanded.contains(&hit.chunk_id);
+            let (text, long) = if whole {
+                (hit.text.clone(), true)
+            } else {
+                excerpt(&hit.text, &hit.focus, &view.search.query, 320)
+            };
+            let marks = marked(&text, &hit.focus, &view.search.query);
+            ui.add(
+                egui::Label::new(highlighted(&text, &marks, p))
+                    .wrap()
+                    .selectable(true),
+            );
+            if long {
+                let label = if whole {
+                    "Show less"
+                } else {
+                    "Show the whole passage"
+                };
+                let r = ui.add(
+                    egui::Label::new(widgets::rt(label, 14.0, p.blue)).sense(egui::Sense::click()),
+                );
+                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                    && !st.expanded.remove(&hit.chunk_id)
+                {
+                    st.expanded.insert(hit.chunk_id);
+                }
+            }
+            this_is_it(ui, view, hit, out);
+        },
+    );
+    if open {
+        match view.documents.iter().find(|d| d.id == hit.doc_id) {
+            Some(d) => st.requests.push(Request::Open(d.path.clone())),
+            None => st.problem = Some("The file could not be opened."),
         }
-        this_is_it(ui, view, hit, out);
-    });
+    }
     if st.scroll_to == Some(i) {
         st.scroll_to = None;
         let r = egui::Rect::from_min_max(egui::pos2(ui.min_rect().left(), top), ui.min_rect().max);

@@ -22,7 +22,7 @@ const TEXT = {
     stats_lower: 'Nižšie',
     stats_missing: 'Nenájdený',
     stats_missed: 'Kedy sa nenašiel',
-    stats_no_searches: 'Zatiaľ žiadne hľadanie. Hľadanie počas písania sa nepočíta: stlačte Enter.',
+    stats_no_searches: 'Zatiaľ žiadne hľadanie. Počíta sa, keď dopíšete.',
     stats_in_all: 'hľadaní spolu',
     stats_median: 'obvyklý čas (medián)',
     stats_usual: 'obvykle',
@@ -62,7 +62,7 @@ const TEXT = {
     stats_written: 'Odpovede: napísané',
     stats_through: 'Cez hľadania spolu: {}. Napísaných odpovedí: {}.',
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
-    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', words: 'presných slov', searching: 'Hľadám…',
+    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', everything: 'všetko', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
     best_title: 'Toto som našiel vo vašich dokumentoch', show_in_text: 'Ukázať v texte', not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
     drop_here: 'Sem pretiahnite súbory', kinds: 'PDF, Word, Excel, CSV a textové súbory', choose: 'Vybrať súbory',
@@ -95,7 +95,7 @@ const TEXT = {
     stats_lower: 'Lower',
     stats_missing: 'Not found',
     stats_missed: 'Where it was not found',
-    stats_no_searches: 'No searches yet. Looking while you type is not counted: press Enter.',
+    stats_no_searches: 'No searches yet. A search counts once you stop typing.',
     stats_in_all: 'searches in all',
     stats_median: 'usual time (median)',
     stats_usual: 'usually',
@@ -135,7 +135,7 @@ const TEXT = {
     stats_written: 'Answers: written',
     stats_through: 'Through searches in all: {}. Written answers: {}.',
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
-    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', words: 'exact words', searching: 'Searching…',
+    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
     best_title: 'This is what your documents say', show_in_text: 'Show in the passage', not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
     drop_here: 'Drop files here', kinds: 'PDF, Word, Excel, CSV and text files', choose: 'Choose files',
@@ -226,8 +226,21 @@ const size = (bytes) => (bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024))
 
 function drawFilters() {
   const list = usable().map((m) => [m.id, m.name]).concat([['words', t('words')]]);
-  if (!changed('filters', list)) return;
-  $('filters').replaceChildren(...list.map(([id, name]) => checkbox(name, !off.has(id), (on) => (on ? off.delete(id) : off.add(id)))));
+  if (changed('filters', list)) {
+    $('filters').replaceChildren(...list.map(([id, name]) => checkbox(name, !off.has(id), (on) => {
+      // the last one stays on: a search needs something to go by
+      if (!on && list.filter(([other]) => !off.has(other)).length === 1) { drawn.filters = ''; drawFilters(); return; }
+      if (on) off.delete(id); else off.add(id);
+      filterTitle(list);
+      if ($('query').value.trim()) search(false);
+    })));
+  }
+  filterTitle(list);
+}
+
+function filterTitle(list) {
+  const on = list.filter(([id]) => !off.has(id)).length;
+  $('filter-title').textContent = t('search_by') + ' ' + (on === list.length ? t('everything') : on + ' / ' + list.length);
 }
 
 function drawMeaning() {
@@ -309,10 +322,10 @@ function drawBest(s) {
   const best = s.hits.map((h, i) => [h, i]).filter(([h]) => h.focus && !seen.has(h.focus) && seen.add(h.focus)).slice(0, 3);
   const cards = best.map(([h, i], place) => {
     const card = el('div', null, place ? 'card best' : 'card best first');
-    const from = el('div', null, 'row');
-    from.append(el('span', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'muted grow'));
-    from.append(button(t('show_in_text'), () => $('hits').children[i].scrollIntoView({ behavior: 'smooth' })));
-    card.append(el('p', h.focus, 'sentence'), from);
+    const notch = el('div', null, 'notch');
+    notch.append(button(t('show_in_text'), () => $('hits').children[i].scrollIntoView({ behavior: 'smooth' })));
+    const from = el('p', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'from muted');
+    card.append(notch, from, el('p', h.focus, 'sentence'));
     return card;
   });
   $('best').replaceChildren(...(cards.length ? [el('h2', t('best_title')), ...cards] : []));
@@ -475,6 +488,7 @@ $('language').addEventListener('click', () => post('/api/settings', { language: 
 $('notice-close').addEventListener('click', () => post('/api/notice'));
 function search(typing) {
   clearTimeout(pause);
+  if (!typing) clearTimeout(finish);
   if (!view) return;
   const models = usable().map((m) => m.id).filter((id) => !off.has(id));
   post('/api/search', { query: $('query').value, models, words: !off.has('words'), typing });
@@ -482,12 +496,18 @@ function search(typing) {
 $('form').addEventListener('submit', (e) => { e.preventDefault(); search(false); });
 // look while typing, but only once the typing pauses
 let pause = 0;
+let finish = 0;
 $('query').addEventListener('input', () => {
   clearTimeout(pause);
+  clearTimeout(finish);
   const length = $('query').value.trim().length;
   if (length >= 3 || length === 0) pause = setTimeout(() => search(true), 400);
+  // no button to press: a longer pause counts as Enter (set after search(), which clears it)
+  if (length >= 3) finish = setTimeout(() => search(false), 1500);
 });
 $('ask').addEventListener('click', () => post('/api/ask'));
+// the list of ways to search closes when something else is clicked
+document.addEventListener('click', (e) => { if (!$('filter-box').contains(e.target)) $('filter-box').open = false; });
 $('stats-erase').addEventListener('click', async () => {
   if (!confirm(t('stats_sure'))) return;
   await post('/api/stats/forget');

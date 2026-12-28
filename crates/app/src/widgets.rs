@@ -175,49 +175,6 @@ pub fn close_button(ui: &mut Ui, tip: &str) -> Response {
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A filter that is on or off, with a tick when on. `label` is shown as it is.
-pub fn chip(ui: &mut Ui, label: &str, on: bool) -> Response {
-    let p = pal(ui);
-    let font = FontId::proportional(14.0);
-    let w = ui
-        .painter()
-        .layout_no_wrap(label.into(), font.clone(), p.ink)
-        .size()
-        .x;
-    let (r, resp) = ui.allocate_exact_size(vec2(w + 46.0, 34.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
-    let bg = if on {
-        p.blue_soft
-    } else if resp.hovered() {
-        p.hover
-    } else {
-        p.surface
-    };
-    ui.painter().rect_filled(r, 17.0, bg);
-    ui.painter().rect_stroke(
-        r,
-        17.0,
-        Stroke::new(1.0, if on { p.blue } else { p.border }),
-        StrokeKind::Inside,
-    );
-    let mark = Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(16.0, 16.0));
-    if on {
-        icons::draw(ui.painter(), Icon::Check, mark, p.blue);
-    } else {
-        ui.painter()
-            .circle_stroke(mark.center(), 6.0, Stroke::new(1.5, p.ink3));
-    }
-    ui.painter().text(
-        pos2(r.left() + 33.0, r.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        font,
-        if on { p.blue } else { p.ink2 },
-    );
-    focus_ring(ui, r, 17.0, &resp);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 /// An on/off switch with its translated label. Returns true when clicked.
 pub fn switch(ui: &mut Ui, on: bool, s: &str) -> bool {
     let label = crate::i18n::tr(s);
@@ -320,4 +277,103 @@ pub fn disc(ui: &mut Ui, icon: Icon, size: f32, fg: Color32, bg: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     ui.painter().circle_filled(r.center(), size / 2.0, bg);
     icons::draw(ui.painter(), icon, r.shrink(size * 0.27), fg);
+}
+
+/// Points along a quarter or more of a circle; angles in degrees, clockwise from the right.
+fn arc(points: &mut Vec<egui::Pos2>, center: egui::Pos2, radius: f32, from: f32, to: f32) {
+    for step in 0..=8 {
+        let a = (from + (to - from) * step as f32 / 8.0).to_radians();
+        points.push(center + radius * vec2(a.cos(), a.sin()));
+    }
+}
+
+/// A card with its top right corner cut out, and a button sitting in the cut.
+/// Returns whether the button was pressed. `header` goes beside the cut, `body` below it.
+pub fn notched(
+    ui: &mut Ui,
+    fill: Color32,
+    border: Color32,
+    button: &str,
+    header: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    let p = pal(ui);
+    let label = crate::i18n::tr(button);
+    let font = FontId::proportional(14.0);
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.clone(), font.clone(), p.blue)
+        .size()
+        .x;
+    let size = vec2(text + 30.0, 34.0);
+    let (r, gap) = (14.0, 8.0);
+    let (nw, nh) = (size.x + gap, size.y + gap);
+    // the outline is known once the content is laid out, and has to lie under it
+    let under = ui.painter().add(egui::Shape::Noop);
+    let card = Frame::new()
+        .inner_margin(Margin::symmetric(18, 14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let beside = (ui.available_width() - nw).max(80.0);
+            ui.allocate_ui_with_layout(
+                vec2(beside, nh - 8.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                header,
+            );
+            ui.add_space(4.0);
+            body(ui);
+        })
+        .response
+        .rect;
+    let (l, t, right, b) = (card.left(), card.top(), card.right(), card.bottom());
+    let mut outline = Vec::new();
+    arc(&mut outline, pos2(l + r, t + r), r, 180.0, 270.0);
+    arc(&mut outline, pos2(right - nw - r, t + r), r, 270.0, 360.0);
+    // the inner corner of the cut curves the other way
+    arc(
+        &mut outline,
+        pos2(right - nw + r, t + nh - r),
+        r,
+        180.0,
+        90.0,
+    );
+    arc(&mut outline, pos2(right - r, t + nh + r), r, 270.0, 360.0);
+    arc(&mut outline, pos2(right - r, b - r), r, 0.0, 90.0);
+    arc(&mut outline, pos2(l + r, b - r), r, 90.0, 180.0);
+    // every point of the outline is in sight from the bottom left: a fan from there fills it
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(pos2(l + r, b - r), fill);
+    for point in &outline {
+        mesh.colored_vertex(*point, fill);
+    }
+    let n = outline.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    ui.painter().set(
+        under,
+        egui::Shape::Vec(vec![
+            egui::Shape::mesh(mesh),
+            egui::Shape::closed_line(outline, Stroke::new(1.0, border)),
+        ]),
+    );
+    let at = Rect::from_min_size(pos2(right - size.x, t), size);
+    let resp = ui.interact(at, ui.scope_id().with("notch"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let back = if resp.hovered() {
+        p.blue_soft
+    } else {
+        p.surface
+    };
+    ui.painter().rect_filled(at, size.y / 2.0, back);
+    ui.painter().rect_stroke(
+        at,
+        size.y / 2.0,
+        Stroke::new(1.0, p.blue),
+        StrokeKind::Inside,
+    );
+    ui.painter()
+        .text(at.center(), Align2::CENTER_CENTER, label, font, p.blue);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }

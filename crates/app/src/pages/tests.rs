@@ -458,7 +458,8 @@ fn a_result_can_be_marked_and_statistics_erased_only_after_a_yes() {
 #[test]
 fn switching_a_filter_off_searches_again() {
     let mut w = Window::new(full());
-    let out = w.click("exact words");
+    w.click("Search by: everything      ");
+    let out = w.click("Exact words");
     assert!(
         matches!(&out[..], [Cmd::Search { query, words: false, .. }] if query == "faktúra splatnosť"),
         "{out:?}"
@@ -584,7 +585,7 @@ fn a_pause_in_typing_searches_once() {
         found.extend(w.frame(vec![]));
     }
     assert!(
-        matches!(&found[..], [Cmd::Typing { query, .. }] if query == "nájom"),
+        matches!(&found[..], [Cmd::Typing { query, .. }, Cmd::Search { .. }] if query == "nájom"),
         "{found:?}"
     );
 }

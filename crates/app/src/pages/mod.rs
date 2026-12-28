@@ -104,6 +104,8 @@ pub struct UiState {
     pub theme_picked: bool,
     /// When the search text last changed and has not been looked for yet (seconds of the window).
     pub typed_at: Option<f64>,
+    /// Typing that has not been looked for carefully yet (seconds of the window).
+    pub finish_at: Option<f64>,
     /// The search box took the keyboard since the page was opened.
     pub search_focused: bool,
     /// Which part of Settings is open.

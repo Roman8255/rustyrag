@@ -701,11 +701,21 @@ impl Worker {
                 eprintln!("could not remember the search: {e}");
             }
         }
-        lock(&self.view).search = SearchState {
-            query: query.clone(),
-            searching: true,
-            ..Default::default()
-        };
+        {
+            // what the quick look found for the same words stays in sight meanwhile
+            let mut v = lock(&self.view);
+            let hits = if v.search.query == query {
+                std::mem::take(&mut v.search.hits)
+            } else {
+                Vec::new()
+            };
+            v.search = SearchState {
+                query: query.clone(),
+                searching: true,
+                hits,
+                ..Default::default()
+            };
+        }
         (self.wake)();
         let (mut vectors, mut used, mut partial) = (Vec::new(), Vec::new(), Vec::new());
         let provider = self.models.clone();
