@@ -304,7 +304,7 @@ fn toolbar(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
             }
         });
 
-        if widgets::icon_button(ui, Icon::Gear, "Settings", Kind::Secondary).clicked() {
+        if widgets::button(ui, "Settings", Kind::Secondary).clicked() {
             st.page = super::Page::Settings;
         }
         if !view.search.query.is_empty() && !view.search.searching {
