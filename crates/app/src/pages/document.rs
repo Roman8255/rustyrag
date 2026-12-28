@@ -71,6 +71,8 @@ pub fn header(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cm
             st.viewing.scroll = st.viewing.mark.is_some();
         }
         search_box(ui, view, st, out);
+        // here and not above the text, which is scrolled to the marked place
+        finds(ui, view, st);
     }
 }
 
@@ -86,7 +88,6 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         });
         return;
     };
-    finds(ui, view, st);
     if st.viewing.tab == 0 {
         text(ui, reading, st);
         return;
@@ -199,6 +200,8 @@ fn finds(ui: &mut egui::Ui, view: &View, st: &mut UiState) {
         egui::ScrollArea::vertical()
             .id_salt("finds")
             .max_height(180.0)
+            // the fixed header offers one line of height; without this the list is squeezed
+            .min_scrolled_height(180.0)
             .show(ui, |ui| {
                 for hit in &found.hits {
                     let line = if hit.focus.is_empty() {
