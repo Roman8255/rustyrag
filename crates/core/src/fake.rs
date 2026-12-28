@@ -94,7 +94,10 @@ impl Reranker for FakeReranker {
             .iter()
             .map(|p| {
                 let p = p.to_lowercase();
-                words.iter().filter(|w| p.contains(w.as_str())).count() as f32
+                match words.iter().filter(|w| p.contains(w.as_str())).count() {
+                    0 => -5.0,
+                    n => n as f32,
+                }
             })
             .collect())
     }

@@ -91,6 +91,11 @@ pub struct SearchState {
     pub number: u64,
     /// What the person marked: the passage, or `Some(None)` for "it is not here".
     pub marked: Option<Option<i64>>,
+    /// Nothing found seems to answer the question.
+    pub weak: bool,
+    /// Then: the question with misspelt words put right, and names of near files.
+    pub meant: Option<String>,
+    pub topics: Vec<String>,
 }
 
 /// One step of a running search.

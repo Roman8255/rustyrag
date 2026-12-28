@@ -124,6 +124,15 @@ fn full() -> View {
     v
 }
 
+/// Passages were found, but none seems to answer.
+fn unsure() -> View {
+    let mut v = full();
+    v.search.weak = true;
+    v.search.meant = Some("faktúra splatnosti".into());
+    v.search.topics = vec!["Zmluva o nájme kancelárie".into()];
+    v
+}
+
 /// Named views a person can meet.
 fn views() -> Vec<(&'static str, View)> {
     let mut out = vec![
@@ -136,6 +145,7 @@ fn views() -> Vec<(&'static str, View)> {
             },
         ),
         ("full", full()),
+        ("unsure", unsure()),
     ];
 
     let mut v = full();
@@ -644,4 +654,15 @@ fn the_top_bar_counts_all_search_models() {
     assert_eq!(meaning_progress(&view), Some(0.5));
     view.models[search[1]].indexed = (100, 100);
     assert_eq!(meaning_progress(&view), None);
+}
+
+#[test]
+fn a_guess_at_what_was_meant_can_be_clicked() {
+    let mut w = Window::new(unsure());
+    w.frame(vec![]);
+    let out = w.click("Zmluva o nájme kancelárie");
+    assert!(
+        matches!(&out[..], [Cmd::Search { query, .. }] if query == "Zmluva o nájme kancelárie"),
+        "{out:?}"
+    );
 }

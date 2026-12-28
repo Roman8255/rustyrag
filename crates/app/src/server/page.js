@@ -62,7 +62,7 @@ const TEXT = {
     stats_written: 'Odpovede: napísané',
     stats_through: 'Cez hľadania spolu: {}. Napísaných odpovedí: {}.',
     local: 'Všetko ostáva v tomto počítači.', search: 'Hľadať', documents: 'Dokumenty', models: 'Modely', settings: 'Nastavenia',
-    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', everything: 'všetko', show: 'Zobraziť:', found_count: 'Nájdené:', words: 'presných slov', searching: 'Hľadám…',
+    ask_here: 'Sem napíšte, čo hľadáte: slovo alebo celú vetu', search_by: 'Hľadať podľa:', everything: 'všetko', show: 'Zobraziť:', found_count: 'Nájdené:', closest: 'Najbližšie, čo som našiel', doubt: 'Nenašiel som nič, čo by naozaj sedelo na', did_you_mean: 'Mysleli ste niečo z tohto?', try_other: 'Skúste menej slov alebo iné slová, prípadne skontrolujte, či je dokument v knižnici.', words: 'presných slov', searching: 'Hľadám…',
     nothing: 'Nič sa nenašlo. Skúste iné slová.', partial: 'Niektoré modely ešte pripravujú dokumenty, výsledky nemusia byť úplné: ',
     best_title: 'Toto som našiel vo vašich dokumentoch', show_in_text: 'Ukázať v texte', not_in_documents: 'Odpoveď som vo vašich dokumentoch nenašiel. Pozrite si najbližšie úseky nižšie alebo sa opýtajte inak.', answer: 'Odpoveď', ask: 'Napísať odpoveď', stop: 'Zastaviť', page: 'strana', found: 'našlo',
     drop_here: 'Sem pretiahnite súbory', kinds: 'PDF, Word, Excel, CSV a textové súbory', choose: 'Vybrať súbory',
@@ -135,7 +135,7 @@ const TEXT = {
     stats_written: 'Answers: written',
     stats_through: 'Through searches in all: {}. Written answers: {}.',
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
-    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', show: 'Show:', found_count: 'Found:', words: 'exact words', searching: 'Searching…',
+    ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', show: 'Show:', found_count: 'Found:', closest: 'The closest I found', doubt: 'I found nothing that really answers', did_you_mean: 'Did you mean one of these?', try_other: 'Try fewer or different words, or check that the document is in your library.', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
     best_title: 'This is what your documents say', show_in_text: 'Show in the passage', not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
     drop_here: 'Drop files here', kinds: 'PDF, Word, Excel, CSV and text files', choose: 'Choose files',
@@ -229,7 +229,7 @@ function drawTools() {
   const s = view.settings;
   $('tools').hidden = !!view.public;
   const hits = view.search;
-  $('found-count').textContent = hits.query && !hits.searching ? t('found_count') + ' ' + hits.hits.length : '';
+  $('found-count').textContent = hits.query && !hits.searching && !hits.weak ? t('found_count') + ' ' + hits.hits.length : '';
   if (!changed('tools', [s.results, s.candidates, s.search_ms, s.answer_passages, s.answer_around])) return;
   const count = $('quick-results');
   if (![...count.options].some((o) => o.value === String(s.results))) count.append(el('option', String(s.results)));
@@ -285,7 +285,7 @@ function drawSearch() {
   const s = view.search;
   let status = '';
   if (s.searching) status = s.step ? t(s.step.label) + (s.step.detail ? ': ' + s.step.detail : '') : t('searching');
-  else if (s.query && s.hits.length === 0) status = t('nothing');
+  else if (s.query && s.hits.length === 0 && !s.weak) status = t('nothing');
   else if (s.partial.length) status = t('partial') + s.partial.map(modelName).join(', ');
   $('status').textContent = status;
   $('step').hidden = !(s.searching && s.step);
@@ -293,7 +293,7 @@ function drawSearch() {
 
   const writer = view.models.some((m) => m.id === view.settings.answer_model && m.installed);
   const a = s.answer;
-  $('answer').hidden = !(a || (writer && s.hits.length));
+  $('answer').hidden = !(a || (writer && s.hits.length && !s.weak));
   $('answer-text').textContent = a ? (a.declined ? t('not_in_documents') : a.text + (a.done ? '' : ' …')) : '';
   $('answer-error').textContent = a && a.error ? t('failed') + ' ' + a.error : '';
   $('ask').hidden = !!a && !a.done;
@@ -308,9 +308,10 @@ function drawSearch() {
   $('not-here').onclick = () => mark(null);
   $('not-here-noted').hidden = !gone;
 
+  drawDoubt(s);
   if (!changed('hits', [s.number, s.marked, s.hits, s.hits.map((h) => h.found_by.map(modelName))])) return;
   drawBest(s);
-  $('hits').replaceChildren(...s.hits.map((h, i) => {
+  $('hits').replaceChildren(...(s.weak && s.hits.length ? [el('h2', t('closest'))] : []), ...s.hits.map((h, i) => {
     const card = el('article', null, 'card');
     const head = el('div', null, 'row');
     const where = [h.page ? t('page') + ' ' + h.page : null, h.label].filter(Boolean).join(', ');
@@ -335,16 +336,27 @@ function passage(h) {
   return p;
 }
 
+// nothing seems to answer: say so, and offer what may have been meant
+function drawDoubt(s) {
+  const weak = !!s.weak && !s.searching;
+  $('doubt').hidden = !weak;
+  if (!weak || !changed('doubt', [s.number, s.query, s.meant, s.topics])) return;
+  const offers = [s.meant, ...s.topics].filter(Boolean);
+  const row = el('div', null, 'row');
+  row.append(...offers.map((text) => button(text, () => { $('query').value = text; search(false); })));
+  $('doubt').replaceChildren(el('h2', t('doubt') + ' „' + s.query + '“'), el('p', t(offers.length ? 'did_you_mean' : 'try_other'), 'muted'), row);
+}
+
 // the three closest sentences, the documents' own words, as the answer itself
 function drawBest(s) {
   const seen = new Set();
-  const best = s.hits.map((h, i) => [h, i]).filter(([h]) => h.focus && !seen.has(h.focus) && seen.add(h.focus)).slice(0, 3);
+  const best = (s.weak ? [] : s.hits).map((h, i) => [h, i]).filter(([h]) => h.focus && !seen.has(h.focus) && seen.add(h.focus)).slice(0, 3);
   const cards = best.map(([h, i], place) => {
     const card = el('div', null, place ? 'card best' : 'card best first');
     const notch = el('div', null, 'notch');
     // the whole card is the button; the one in the corner is for the keyboard and bubbles up
     notch.append(button(t('show_in_text'), () => {}));
-    card.addEventListener('click', () => { if (!String(getSelection())) $('hits').children[i].scrollIntoView({ behavior: 'smooth' }); });
+    card.addEventListener('click', () => { if (!String(getSelection())) $('hits').querySelectorAll('article')[i].scrollIntoView({ behavior: 'smooth' }); });
     const from = el('p', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'from muted');
     card.append(notch, from, el('p', h.focus, 'sentence'));
     return card;

@@ -285,3 +285,6 @@ Exact words => Presné slová
 Meaning: {} => Význam: {}
 Show: {} => Zobraziť: {}
 Found: {} => Nájdené: {}
+The closest I found: {} => Najbližšie, čo som našiel: {}
+I found nothing that really answers “{}” => Nenašiel som nič, čo by naozaj sedelo na „{}“
+Did you mean one of these? => Mysleli ste niečo z tohto?

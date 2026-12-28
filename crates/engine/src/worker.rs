@@ -3,6 +3,7 @@ use rustyrag_core::NOT_FOUND;
 use rustyrag_store::Counter;
 use std::time::Instant;
 
+mod doubt;
 mod stats;
 use stats::{counted, Meter};
 
@@ -792,8 +793,10 @@ impl Worker {
             Vec::new()
         });
         let mut hits = hits;
+        // how well the best passage answers, when the sorting model looked
+        let mut best = None;
         if let Some(id) = sorter {
-            if let Err(e) = self.sort(
+            match self.sort(
                 &id,
                 &query,
                 &vectors,
@@ -803,10 +806,13 @@ impl Worker {
                 // computer gets an answer just as soon
                 started + Duration::from_millis(self.settings.search_ms),
             ) {
+                Ok(top) => best = top,
                 // the merged order still stands
-                eprintln!("could not sort the results: {e}");
-                self.reranker = None;
-                self.errors.insert(id, e.to_string());
+                Err(e) => {
+                    eprintln!("could not sort the results: {e}");
+                    self.reranker = None;
+                    self.errors.insert(id, e.to_string());
+                }
             }
         }
         varied(&mut hits);
@@ -819,6 +825,14 @@ impl Worker {
             hit.focus = near.unwrap_or_default();
         }
         self.note_search(number, started.elapsed(), finished, &hits);
+        // a look while typing is not judged: the words may not be whole yet
+        let doubt = if finished {
+            let view = lock(&self.view);
+            let names = view.documents.iter().map(|d| d.name.as_str());
+            doubt::judge(&query, best, &hits, names)
+        } else {
+            doubt::Doubt::default()
+        };
         lock(&self.view).search = SearchState {
             query,
             searching: false,
@@ -829,6 +843,9 @@ impl Worker {
             answer: None,
             number,
             marked: None,
+            weak: doubt.weak,
+            meant: doubt.meant,
+            topics: doubt.topics,
         };
     }
 
@@ -882,9 +899,9 @@ impl Worker {
         hits: &mut Vec<Hit>,
         from: f32,
         deadline: Instant,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<f32>> {
         if hits.len() < 2 {
-            return Ok(());
+            return Ok(None);
         }
         if self.reranker.as_ref().is_none_or(|(have, _)| have != id) {
             self.step("Starting the model", String::new(), from);
@@ -915,6 +932,9 @@ impl Worker {
         {
             scores[i] = scores[i].max(again);
         }
+        // judged only when at least as many were read as are shown
+        let best = (scores.len() >= all.min(self.settings.results))
+            .then(|| scores.iter().copied().fold(f32::MIN, f32::max));
         let rest = hits.split_off(scores.len());
         let mut scored: Vec<(f32, usize, Hit)> = scores
             .into_iter()
@@ -940,7 +960,7 @@ impl Worker {
             h
         }));
         hits.extend(rest);
-        Ok(())
+        Ok(best)
     }
 
     /// What the sorting model reads of one passage: the part closest to the question for each

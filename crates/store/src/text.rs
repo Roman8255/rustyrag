@@ -46,7 +46,7 @@ fn plain(c: char) -> char {
 }
 
 /// The words of a text: lower case, no diacritics.
-fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+pub fn words(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || is_mark(c)))
         .map(|w| {
             w.chars()

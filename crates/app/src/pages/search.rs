@@ -58,17 +58,32 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
     } else if search.query.is_empty() {
         start(ui, view, st, out);
     } else {
+        if search.weak {
+            doubt(ui, view, st, out);
+        }
         partial(ui, view, st, out);
         if search.hits.is_empty() {
-            nothing_found(ui, &search.query);
+            if !search.weak {
+                nothing_found(ui, &search.query);
+            }
             not_here(ui, view, out);
         } else {
-            sentences(ui, view, st);
-            answer(ui, view, st, out);
+            // nothing is held up as the answer when none seems to be there
+            if !search.weak {
+                sentences(ui, view, st);
+            }
+            if !search.weak || search.answer.is_some() {
+                answer(ui, view, st, out);
+            }
             ui.add_space(6.0);
+            let heading = if search.weak {
+                "The closest I found: {}"
+            } else {
+                "Found passages: {}"
+            };
             ui.label(
                 widgets::raw(
-                    crate::i18n::trf("Found passages: {}", &[&search.hits.len().to_string()]),
+                    crate::i18n::trf(heading, &[&search.hits.len().to_string()]),
                     16.5,
                     p.ink,
                 )
@@ -307,7 +322,8 @@ fn toolbar(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>)
         if widgets::button(ui, "Settings", Kind::Secondary).clicked() {
             st.page = super::Page::Settings;
         }
-        if !view.search.query.is_empty() && !view.search.searching {
+        let search = &view.search;
+        if !search.query.is_empty() && !search.searching && !search.weak {
             let n = view.search.hits.len().to_string();
             ui.label(widgets::raw(
                 crate::i18n::trf("Found: {}", &[&n]),
@@ -506,6 +522,45 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
             st.page = super::Page::Documents;
         }
     });
+}
+
+/// Say that nothing seems to answer, and offer what may have been meant.
+fn doubt(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
+    let p = pal(ui);
+    let search = &view.search;
+    let mut chosen = None;
+    widgets::tinted(ui, p.surface, p.ink2, |ui| {
+        ui.label(
+            widgets::raw(
+                crate::i18n::trf("I found nothing that really answers “{}”", &[&search.query]),
+                18.0,
+                p.ink,
+            )
+            .strong(),
+        );
+        if search.meant.is_none() && search.topics.is_empty() {
+            widgets::muted(
+                ui,
+                "Try fewer or different words, or check that the document is in your library.",
+            );
+            return;
+        }
+        widgets::muted(ui, "Did you mean one of these?");
+        widgets::row(ui, |ui| {
+            for text in search.meant.iter().chain(&search.topics) {
+                if widgets::button_raw(ui, text, Kind::Secondary).clicked() {
+                    chosen = Some(text.clone());
+                }
+            }
+        });
+    });
+    if let Some(text) = chosen {
+        st.query = text;
+        st.typed_at = None;
+        st.finish_at = None;
+        st.expanded.clear();
+        out.push(super::search_cmd(view, st, st.query.clone()));
+    }
 }
 
 fn nothing_found(ui: &mut egui::Ui, query: &str) {
