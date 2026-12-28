@@ -118,7 +118,6 @@ Type a name, a number or a few words and wait a moment. => Napíšte meno, čís
 You can also ask a whole question, in Slovak or English. => Môžete sa opýtať aj celou otázkou, po slovensky alebo po anglicky.
 Accents do not matter: “faktura” also finds “faktúra”. => Na diakritike nezáleží: „faktura“ nájde aj „faktúra“.
 Documents in your library: {} => Dokumenty vo vašej knižnici: {}
-Add more => Pridať ďalšie
 Nothing found for “{}” => Pre „{}“ sa nič nenašlo
 Try fewer or different words, or check that the document is in your library. => Skúste menej slov alebo iné slová, prípadne skontrolujte, či je dokument vo vašej knižnici.
 Page {} => Strana {}

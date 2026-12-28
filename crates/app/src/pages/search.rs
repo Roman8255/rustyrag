@@ -511,17 +511,7 @@ fn start(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
             });
         }
     });
-    widgets::row(ui, |ui| {
-        let n = view.documents.len().to_string();
-        ui.label(widgets::raw(
-            crate::i18n::trf("Documents in your library: {}", &[&n]),
-            14.0,
-            p.ink2,
-        ));
-        if widgets::button(ui, "Add more", Kind::Secondary).clicked() {
-            st.page = super::Page::Documents;
-        }
-    });
+    super::drop_zone(ui, st, "Drag your files or a folder here");
 }
 
 /// Say that nothing seems to answer, and offer what may have been meant.
