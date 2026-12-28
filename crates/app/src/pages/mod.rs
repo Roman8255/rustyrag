@@ -104,6 +104,8 @@ pub struct UiState {
     pub confirm: Option<Confirm>,
     /// Number of the passage to bring into view.
     pub scroll_to: Option<usize>,
+    /// The passage just brought into view, which lights up for a moment.
+    pub flash: Option<search::Flash>,
     /// Passages shown whole.
     pub expanded: HashSet<i64>,
     /// A message of the window itself (English key).

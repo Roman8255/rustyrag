@@ -847,11 +847,12 @@ fn this_is_it(ui: &mut egui::Ui, view: &View, hit: &Hit, out: &mut Vec<Cmd>) {
 fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, out: &mut Vec<Cmd>) {
     let p = pal(ui);
     let top = ui.cursor().top();
+    let lit = flash(ui, st, hit.chunk_id, top);
     let mut open = false;
     open |= widgets::notched(
         ui,
-        p.surface,
-        p.border,
+        p.surface.lerp_to_gamma(p.blue, 0.3 * lit),
+        p.border.lerp_to_gamma(p.blue, lit),
         "Open file",
         false,
         |ui| {
@@ -929,8 +930,62 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, o
     }
     if st.scroll_to == Some(i) {
         st.scroll_to = None;
+        st.flash = Some(Flash {
+            chunk: hit.chunk_id,
+            asked: ui.input(|i| i.time),
+            top,
+            since: None,
+        });
+        ui.ctx().request_repaint();
         let r = egui::Rect::from_min_max(egui::pos2(ui.min_rect().left(), top), ui.min_rect().max);
         ui.scroll_to_rect(r, Some(egui::Align::TOP));
+    }
+}
+
+/// A passage that was scrolled to and is to light up once the page stands still.
+pub struct Flash {
+    chunk: i64,
+    asked: f64,
+    top: f32,
+    since: Option<f64>,
+}
+
+/// The scrolling needs at least this long to get under way, in seconds.
+const UNDER_WAY: f64 = 0.15;
+
+/// How strongly the passage is lit this frame, from 0 to 1.
+fn flash(ui: &egui::Ui, st: &mut UiState, chunk: i64, top: f32) -> f32 {
+    let Some(f) = st.flash.as_mut().filter(|f| f.chunk == chunk) else {
+        return 0.0;
+    };
+    let now = ui.input(|i| i.time);
+    let Some(since) = f.since else {
+        if now - f.asked > UNDER_WAY && (top - f.top).abs() < 0.5 {
+            f.since = Some(now);
+        }
+        f.top = top;
+        ui.ctx().request_repaint();
+        return 0.0;
+    };
+    match glow((now - since) as f32) {
+        Some(a) => {
+            ui.ctx().request_repaint();
+            a
+        }
+        None => {
+            st.flash = None;
+            0.0
+        }
+    }
+}
+
+/// Quickly up, a moment full, slowly away; `None` once it is over.
+fn glow(t: f32) -> Option<f32> {
+    match t {
+        t if t < 0.2 => Some(t / 0.2),
+        t if t < 0.9 => Some(1.0),
+        t if t < 1.8 => Some((1.8 - t) / 0.9),
+        _ => None,
     }
 }
 
@@ -1112,6 +1167,14 @@ mod tests {
 
     fn found<'a>(text: &'a str, query: &str) -> Vec<&'a str> {
         matches(text, query).into_iter().map(|r| &text[r]).collect()
+    }
+
+    #[test]
+    fn a_found_passage_lights_up_and_goes_dark_again() {
+        assert_eq!(glow(0.0), Some(0.0));
+        assert_eq!(glow(0.5), Some(1.0));
+        assert!(glow(1.35).is_some_and(|a| a > 0.4 && a < 0.6));
+        assert_eq!(glow(2.0), None);
     }
 
     #[test]

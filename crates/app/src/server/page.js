@@ -350,6 +350,23 @@ function drawDoubt(s) {
   $('doubt').replaceChildren(el('h2', t('doubt') + ' „' + s.query + '“'), el('p', t(offers.length ? 'did_you_mean' : 'try_other'), 'muted'), row);
 }
 
+// scroll there, and once the page stands still light the passage for a moment
+function showPassage(card) {
+  card.classList.remove('flash');
+  card.scrollIntoView({ behavior: 'smooth' });
+  let last = null;
+  let still = 0;
+  let waited = 0;
+  const look = () => {
+    const top = card.getBoundingClientRect().top;
+    still = last !== null && Math.abs(top - last) < 0.5 ? still + 1 : 0;
+    last = top;
+    if (still < 8 && ++waited < 200) return requestAnimationFrame(look);
+    card.classList.add('flash');
+  };
+  requestAnimationFrame(look);
+}
+
 // the three closest sentences, the documents' own words, as the answer itself
 function drawBest(s) {
   const seen = new Set();
@@ -359,7 +376,7 @@ function drawBest(s) {
     const notch = el('div', null, 'notch');
     // the whole card is the button; the one in the corner is for the keyboard and bubbles up
     notch.append(button(t('show_in_text'), () => {}));
-    card.addEventListener('click', () => { if (!String(getSelection())) $('hits').querySelectorAll('article')[i].scrollIntoView({ behavior: 'smooth' }); });
+    card.addEventListener('click', () => { if (!String(getSelection())) showPassage($('hits').querySelectorAll('article')[i]); });
     const from = el('p', h.doc_name + (h.page ? ' · ' + t('page') + ' ' + h.page : ''), 'from muted');
     card.append(notch, from, el('p', h.focus, 'sentence'));
     return card;

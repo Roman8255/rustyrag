@@ -162,3 +162,6 @@ span.bad, .dot.bad { background: var(--bad); }
 .wide table { border-collapse: collapse; }
 .wide td { border: 1px solid var(--border); padding: 4px 8px; vertical-align: top; }
 #document mark { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); }
+/* the passage just scrolled to */
+.flash { animation: flash 1.8s ease-out; }
+@keyframes flash { 10%, 50% { background: var(--blue-soft); border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue); } }
