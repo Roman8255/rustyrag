@@ -252,3 +252,42 @@ fn a_search_says_what_it_is_doing() {
     assert!(e.view().search.step.is_none());
     let _ = std::fs::remove_dir_all(tmp);
 }
+
+#[test]
+fn one_document_is_read_and_searched_without_touching_the_main_search() {
+    let tmp = std::env::temp_dir().join(format!("rustyrag-read-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let files = tmp.join("in");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("a.txt"), "papier a toner").unwrap();
+    std::fs::write(files.join("b.txt"), "papier papier papier").unwrap();
+    let models = Arc::new(FakeModels::with_installed(&[FAKE_EMBED_A]));
+    let e = Engine::start(tmp.join("data"), models, Arc::new(|| {})).unwrap();
+    e.send(Cmd::Add(vec![files.clone()]));
+    wait(&e, "reading", |v| v.documents.len() == 2 && !v.busy);
+    let a = e
+        .view()
+        .documents
+        .iter()
+        .find(|d| d.name == "a.txt")
+        .unwrap()
+        .id;
+    e.send(Cmd::Read(a));
+    wait(&e, "the document", |v| v.reading.is_some());
+    let reading = e.view().reading.unwrap();
+    assert_eq!(reading.blocks[0].text, "papier a toner");
+    assert!(reading.file.ends_with("a.txt"));
+    e.send(Cmd::FindIn {
+        doc: a,
+        query: "papier".into(),
+        models: vec![FAKE_EMBED_A.into()],
+        words: true,
+    });
+    wait(&e, "found", |v| v.found.is_some());
+    let view = e.view();
+    let found = view.found.unwrap();
+    assert!(!found.hits.is_empty() && found.hits.iter().all(|h| h.doc_id == a));
+    assert!(view.search.query.is_empty() && view.recent.is_empty());
+    e.stop();
+    let _ = std::fs::remove_dir_all(&tmp);
+}

@@ -16,6 +16,7 @@ pub(crate) fn search(
     words: Option<&str>,
     vectors: &[(String, Vec<f32>)],
     limit: usize,
+    doc: Option<i64>,
 ) -> Result<Vec<Hit>> {
     if limit == 0 {
         return Ok(Vec::new());
@@ -25,10 +26,10 @@ pub(crate) fn search(
     let tx = db.unchecked_transaction()?;
     let mut lists: Vec<(&str, Vec<i64>)> = Vec::new();
     for (model, query) in vectors {
-        lists.push((model, by_meaning(&tx, model, query, depth)?));
+        lists.push((model, by_meaning(&tx, model, query, depth, doc)?));
     }
     if let Some(query) = words.and_then(fts_query) {
-        lists.push((WORDS, by_words(&tx, &query, depth)?));
+        lists.push((WORDS, by_words(&tx, &query, depth, doc)?));
     }
 
     let k = std::env::var("RUSTYRAG_K")
@@ -111,9 +112,21 @@ pub(crate) fn search(
 }
 
 /// Passages closest to the query first. Vectors have length 1, so the dot product is the cosine.
-fn by_meaning(db: &Connection, model: &str, query: &[f32], depth: usize) -> Result<Vec<i64>> {
-    let mut q = db.prepare_cached("SELECT chunk, vec FROM vectors WHERE model = ?1")?;
-    let mut rows = q.query([model])?;
+fn by_meaning(
+    db: &Connection,
+    model: &str,
+    query: &[f32],
+    depth: usize,
+    doc: Option<i64>,
+) -> Result<Vec<i64>> {
+    let mut q = db.prepare_cached(match doc {
+        None => "SELECT chunk, vec FROM vectors WHERE model = ?1 AND ?2 IS NULL",
+        Some(_) => {
+            "SELECT v.chunk, v.vec FROM chunks c JOIN vectors v ON v.chunk = c.id
+             WHERE v.model = ?1 AND c.doc = ?2"
+        }
+    })?;
+    let mut rows = q.query(params![model, doc])?;
     let mut scored: Vec<(f32, i64)> = Vec::new();
     while let Some(r) = rows.next()? {
         let bytes = r.get_ref(1)?.as_blob()?;
@@ -146,15 +159,23 @@ fn by_meaning(db: &Connection, model: &str, query: &[f32], depth: usize) -> Resu
 /// Best word matches first. The document name counts too, though less than the text; a passage
 /// found by the name alone is listed only when it opens its document, so that one file name
 /// does not fill the whole list.
-fn by_words(db: &Connection, query: &str, depth: usize) -> Result<Vec<i64>> {
+fn by_words(db: &Connection, query: &str, depth: usize, doc: Option<i64>) -> Result<Vec<i64>> {
     let mut q = db.prepare_cached(
         "SELECT c.id FROM words JOIN chunks c ON c.id = words.rowid
          WHERE words MATCH ?1 AND (c.ord = 0 OR c.id IN (SELECT rowid FROM words WHERE words MATCH ?2))
+         AND (?4 IS NULL OR c.doc = ?4)
          ORDER BY bm25(words, 0.5, 1.0), c.id LIMIT ?3",
     )?;
     let in_text = format!("text : ({query})");
+    // within one document its name says nothing about any one passage
+    let query = if doc.is_some() { &in_text } else { query };
     let rows = q.query_map(
-        params![query, in_text, i64::try_from(depth).unwrap_or(i64::MAX)],
+        params![
+            query,
+            in_text,
+            i64::try_from(depth).unwrap_or(i64::MAX),
+            doc
+        ],
         |r| r.get(0),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

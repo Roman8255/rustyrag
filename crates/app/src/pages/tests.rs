@@ -309,6 +309,31 @@ fn every_page_draws_and_speaks_slovak() {
                     assert!(st.requests.is_empty());
                 }
             }
+            // the page of one document, before and after it has arrived
+            let mut st = UiState {
+                page: Page::Document,
+                ..Default::default()
+            };
+            st.viewing.doc = 1;
+            st.viewing.name = "Faktúra.pdf".into();
+            let mut opened = view.clone();
+            opened.reading = Some(std::sync::Arc::new(rustyrag_engine::Reading {
+                doc: 1,
+                file: "Faktúra.pdf".into(),
+                blocks: vec![rustyrag_core::Block {
+                    page: Some(1),
+                    label: None,
+                    text: "Suma na úhradu: 248,40 EUR".into(),
+                    passages: Vec::new(),
+                }],
+            }));
+            for view in [&view, &opened] {
+                let (out, shapes) = draw(view, &mut st, [900.0, 620.0], false);
+                assert!(
+                    shapes > 10 && out.is_empty(),
+                    "{name} document sent {out:?}"
+                );
+            }
             for settings_tab in 0..4 {
                 let mut st = UiState {
                     page: Page::Settings,

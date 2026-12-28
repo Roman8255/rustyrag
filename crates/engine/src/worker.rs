@@ -55,6 +55,14 @@ struct Worker {
     meter: Meter,
 }
 
+struct Finding {
+    hits: Vec<Hit>,
+    /// The highest sorting score, when the sorting model looked.
+    best: Option<f32>,
+    used: Vec<String>,
+    partial: Vec<String>,
+}
+
 /// The best passage of every document first, then the rest, each in the order they had. One long
 /// document, or two copies of the same text, must not push every other file off the list.
 fn varied(hits: &mut Vec<Hit>) {
@@ -352,6 +360,13 @@ impl Worker {
                 }
             }
             Cmd::Ask => self.ask(),
+            Cmd::Read(doc) => self.open_document(doc),
+            Cmd::FindIn {
+                doc,
+                query,
+                models,
+                words,
+            } => self.find_in(doc, query, models, words),
             Cmd::StopAnswer => {
                 self.answering.fetch_add(1, Ordering::SeqCst);
                 if let Some(a) = lock(&self.view).search.answer.as_mut() {
@@ -718,6 +733,48 @@ impl Worker {
             };
         }
         (self.wake)();
+        let Finding {
+            hits,
+            best,
+            used,
+            partial,
+        } = self.find(&query, models, words, finished, None);
+        self.note_search(number, started.elapsed(), finished, &hits);
+        // a look while typing is not judged: the words may not be whole yet
+        let doubt = if finished {
+            let view = lock(&self.view);
+            let names = view.documents.iter().map(|d| d.name.as_str());
+            doubt::judge(&query, best, &hits, names)
+        } else {
+            doubt::Doubt::default()
+        };
+        lock(&self.view).search = SearchState {
+            query,
+            searching: false,
+            step: None,
+            hits,
+            used,
+            partial,
+            answer: None,
+            number,
+            marked: None,
+            weak: doubt.weak,
+            meant: doubt.meant,
+            topics: doubt.topics,
+        };
+    }
+
+    /// The passages that answer `query`, in the whole library or in one document.
+    fn find(
+        &mut self,
+        query: &str,
+        models: Vec<String>,
+        words: bool,
+        finished: bool,
+        doc: Option<i64>,
+    ) -> Finding {
+        // the time allowed for sorting counts from here
+        let started = Instant::now();
         let (mut vectors, mut used, mut partial) = (Vec::new(), Vec::new(), Vec::new());
         let provider = self.models.clone();
         let chosen: Vec<String> = models
@@ -734,12 +791,7 @@ impl Worker {
                 .find(|m| m.id == id)
                 .map_or_else(String::new, |m| m.name.to_string());
             if !self.embedders.contains_key(&id)
-                && self
-                    .store
-                    .query_vector(&id, &query)
-                    .ok()
-                    .flatten()
-                    .is_none()
+                && self.store.query_vector(&id, query).ok().flatten().is_none()
             {
                 self.step("Starting the model", name.clone(), i as f32 / parts);
             }
@@ -748,7 +800,7 @@ impl Worker {
                 name,
                 (i as f32 + 0.5) / parts,
             );
-            match self.query_vector(&id, &query) {
+            match self.query_vector(&id, query) {
                 Ok(v) => {
                     if self.store.coverage(&id).is_ok_and(|(a, b)| a < b) {
                         partial.push(id.clone());
@@ -784,9 +836,11 @@ impl Worker {
             // more than is shown, so that there is something to put in place of repeats
             wanted * 3
         };
-        let hits = self
-            .store
-            .search(words.then_some(query.as_str()), &vectors, field);
+        let asked = words.then_some(query);
+        let hits = match doc {
+            None => self.store.search(asked, &vectors, field),
+            Some(doc) => self.store.search_in(doc, asked, &vectors, field),
+        };
         let hits = hits.unwrap_or_else(|e| {
             eprintln!("search failed: {e}");
             self.notice("The search failed.");
@@ -798,7 +852,7 @@ impl Worker {
         if let Some(id) = sorter {
             match self.sort(
                 &id,
-                &query,
+                query,
                 &vectors,
                 &mut hits,
                 (parts - 4.0) / parts,
@@ -815,38 +869,55 @@ impl Worker {
                 }
             }
         }
-        varied(&mut hits);
+        // within one document there are no other files to make room for
+        if doc.is_none() {
+            varied(&mut hits);
+        }
         hits.truncate(wanted);
         for hit in &mut hits {
             // the sentence to show and to give the answer model
             let near = vectors
                 .iter()
-                .find_map(|(m, v)| self.store.focus(hit.chunk_id, m, v, &query).ok().flatten());
+                .find_map(|(m, v)| self.store.focus(hit.chunk_id, m, v, query).ok().flatten());
             hit.focus = near.unwrap_or_default();
         }
-        self.note_search(number, started.elapsed(), finished, &hits);
-        // a look while typing is not judged: the words may not be whole yet
-        let doubt = if finished {
-            let view = lock(&self.view);
-            let names = view.documents.iter().map(|d| d.name.as_str());
-            doubt::judge(&query, best, &hits, names)
-        } else {
-            doubt::Doubt::default()
-        };
-        lock(&self.view).search = SearchState {
-            query,
-            searching: false,
-            step: None,
+        Finding {
             hits,
+            best,
             used,
             partial,
-            answer: None,
-            number,
-            marked: None,
-            weak: doubt.weak,
-            meant: doubt.meant,
-            topics: doubt.topics,
+        }
+    }
+
+    fn open_document(&mut self, doc: i64) {
+        let Some(copy) = self.document(doc).map(|d| d.path) else {
+            return;
         };
+        let origin = self.store.origin(doc).ok().flatten();
+        let blocks = self.store.blocks(doc).unwrap_or_else(|e| {
+            eprintln!("could not read the document: {e}");
+            self.notice("The document could not be opened.");
+            Vec::new()
+        });
+        let reading = Reading {
+            doc,
+            file: origin.filter(|p| p.is_file()).unwrap_or(copy),
+            blocks,
+        };
+        let mut v = lock(&self.view);
+        v.reading = Some(Arc::new(reading));
+        v.found = None;
+    }
+
+    /// Not remembered, not counted, and the results of the main search stay as they are.
+    fn find_in(&mut self, doc: i64, query: String, models: Vec<String>, words: bool) {
+        let query = query.trim().to_string();
+        let hits = if query.is_empty() {
+            Vec::new()
+        } else {
+            self.find(&query, models, words, true, Some(doc)).hits
+        };
+        lock(&self.view).found = Some(Arc::new(Found { doc, query, hits }));
     }
 
     /// Say what the running search is doing.

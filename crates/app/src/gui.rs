@@ -472,10 +472,39 @@ fn open(path: &Path) -> bool {
         .is_ok()
 }
 
+/// Show a file selected in the system's file manager; where that cannot be asked for, its folder.
+fn reveal(path: &Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let mut command = if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg("-R").arg(path);
+        c
+    } else if cfg!(windows) {
+        let mut select = std::ffi::OsString::from("/select,");
+        select.push(path);
+        let mut c = std::process::Command::new("explorer");
+        c.arg(select);
+        c
+    } else {
+        return path.parent().is_some_and(open);
+    };
+    command
+        .spawn()
+        .map(|mut c| std::thread::spawn(move || c.wait()))
+        .is_ok()
+}
+
 impl App {
     fn requests(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         for r in std::mem::take(&mut self.st.requests) {
             match r {
+                Request::Reveal(path) => {
+                    if !reveal(&path) {
+                        self.st.problem = Some("The file could not be opened.");
+                    }
+                }
                 Request::Open(path) => {
                     if !open(&path) {
                         self.st.problem = Some("The file could not be opened.");

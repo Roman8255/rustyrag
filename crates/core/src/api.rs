@@ -56,6 +56,23 @@ pub struct Document {
     pub status: DocStatus,
 }
 
+/// Part of a whole document as it is read on screen: a page, a sheet or a stretch of one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Block {
+    pub page: Option<u32>,
+    pub label: Option<String>,
+    pub text: String,
+    pub passages: Vec<Passage>,
+}
+
+/// Where in the text of its [`Block`] a passage lies, in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Passage {
+    pub chunk: i64,
+    pub from: usize,
+    pub to: usize,
+}
+
 /// One found passage.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hit {

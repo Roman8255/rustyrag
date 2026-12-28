@@ -7,6 +7,7 @@ use rustyrag_engine::{Cmd, ModelState, View};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+mod document;
 mod documents;
 mod models;
 mod search;
@@ -23,6 +24,8 @@ pub enum Page {
     Models,
     Analytics,
     Settings,
+    /// Opened from a found passage, not from the side rail.
+    Document,
 }
 
 impl Page {
@@ -41,6 +44,7 @@ impl Page {
             Page::Models => "Models",
             Page::Analytics => "Analytics",
             Page::Settings => "Settings",
+            Page::Document => "Document",
         }
     }
 
@@ -51,6 +55,7 @@ impl Page {
             Page::Models => Icon::Cpu,
             Page::Analytics => Icon::Chart,
             Page::Settings => Icon::Gear,
+            Page::Document => Icon::File,
         }
     }
 
@@ -68,6 +73,8 @@ pub enum Request {
     PickFolder,
     /// Open a file or folder with the system.
     Open(PathBuf),
+    /// Show a file in the folder it lies in.
+    Reveal(PathBuf),
 }
 
 /// A removal waiting for "yes".
@@ -114,6 +121,7 @@ pub struct UiState {
     pub dragged: Option<(&'static str, f64)>,
     /// When the numbers of the Analytics page were last asked for.
     pub stats_asked: Option<f64>,
+    pub viewing: document::Viewing,
 }
 
 /// Names of the ready-made ways of searching, as in `PRESETS`.
@@ -455,6 +463,7 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
                         Page::Models => models::show(ui, view, st, out),
                         Page::Analytics => stats::show(ui, view, st, out),
                         Page::Settings => settings::show(ui, view, st, out),
+                        Page::Document => document::show(ui, view, st, out),
                     }
                     ui.add_space(40.0);
                 });

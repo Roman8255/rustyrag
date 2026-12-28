@@ -46,6 +46,12 @@ pub fn text(ui: &mut Ui, s: &str) {
     ui.label(rt(s, 14.5, p.ink));
 }
 
+/// Muted text that is already in the language of the window.
+pub fn muted_raw(ui: &mut Ui, s: &str) {
+    let color = pal(ui).ink2;
+    ui.label(raw(s, 14.0, color));
+}
+
 pub fn muted(ui: &mut Ui, s: &str) {
     let p = pal(ui);
     ui.label(rt(s, 13.5, p.ink2));

@@ -31,6 +31,15 @@ pub enum Cmd {
         models: Vec<String>,
         words: bool,
     },
+    /// Put the whole text of a document into [`View::reading`].
+    Read(i64),
+    /// Search within one document, into [`View::found`].
+    FindIn {
+        doc: i64,
+        query: String,
+        models: Vec<String>,
+        words: bool,
+    },
     ForgetHistory,
     /// Count everything for [`View::stats`].
     LoadStats,
@@ -115,6 +124,9 @@ pub struct View {
     pub models: Vec<ModelState>,
     pub settings: Settings,
     pub search: SearchState,
+    /// The document opened last with [`Cmd::Read`].
+    pub reading: Option<Arc<Reading>>,
+    pub found: Option<Arc<Found>>,
     /// The latest searches, newest first.
     pub recent: Vec<String>,
     /// A short English message for the user (translation key), e.g. after adding files.
@@ -125,6 +137,23 @@ pub struct View {
     pub queue: Option<Queue>,
     /// As of the last [`Cmd::LoadStats`].
     pub stats: Option<Arc<rustyrag_core::stats::Stats>>,
+}
+
+/// A document opened to be read.
+#[derive(Clone, Debug, Default)]
+pub struct Reading {
+    pub doc: i64,
+    /// The user's own file, or the library's copy when that one is gone.
+    pub file: PathBuf,
+    pub blocks: Vec<rustyrag_core::Block>,
+}
+
+/// What a search within one document found.
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    pub doc: i64,
+    pub query: String,
+    pub hits: Vec<Hit>,
 }
 
 /// How far the files added since the computer was last done with them are.

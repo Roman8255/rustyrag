@@ -1,12 +1,13 @@
 //! The library database: documents, passages, vectors and both kinds of search.
 //! One SQLite file. Several `Store`s may be open on it at once (one per thread).
+mod reading;
 mod search;
 mod stats;
 mod text;
 
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
-use rustyrag_core::{Chunk, DocStatus, Document, Hit, Problem};
+use rustyrag_core::{Block, Chunk, DocStatus, Document, Hit, Problem};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -520,7 +521,34 @@ impl Store {
         vectors: &[(String, Vec<f32>)],
         limit: usize,
     ) -> Result<Vec<Hit>> {
-        search::search(&self.db, words, vectors, limit)
+        search::search(&self.db, words, vectors, limit, None)
+    }
+
+    /// The same within one document.
+    pub fn search_in(
+        &self,
+        doc: i64,
+        words: Option<&str>,
+        vectors: &[(String, Vec<f32>)],
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
+        search::search(&self.db, words, vectors, limit, Some(doc))
+    }
+
+    /// The whole text of a document, as it was read.
+    pub fn blocks(&self, doc: i64) -> Result<Vec<Block>> {
+        reading::blocks(&self.db, doc)
+    }
+
+    /// Where the document was taken from, when that is known.
+    pub fn origin(&self, doc: i64) -> Result<Option<PathBuf>> {
+        let origin: Option<Option<String>> = self
+            .db
+            .query_row("SELECT origin FROM documents WHERE id = ?1", [doc], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(origin.flatten().map(PathBuf::from))
     }
 }
 

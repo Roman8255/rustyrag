@@ -1,5 +1,5 @@
 //! The start page: one box, the found passages, and an answer written from them.
-use super::{Request, UiState};
+use super::UiState;
 use crate::icons::{self, Icon};
 use crate::theme::{pal, Pal};
 use crate::widgets::{self, Kind};
@@ -885,10 +885,7 @@ fn card(ui: &mut egui::Ui, view: &View, st: &mut UiState, i: usize, hit: &Hit, o
         },
     );
     if open {
-        match view.documents.iter().find(|d| d.id == hit.doc_id) {
-            Some(d) => st.requests.push(Request::Open(d.path.clone())),
-            None => st.problem = Some("The file could not be opened."),
-        }
+        super::document::open(st, hit, out);
     }
     if st.scroll_to == Some(i) {
         st.scroll_to = None;
