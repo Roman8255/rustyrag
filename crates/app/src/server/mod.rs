@@ -409,6 +409,18 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
             if let Some(v) = body["results"].as_u64() {
                 s.results = v.clamp(1, 50) as usize;
             }
+            if let Some(v) = body["candidates"].as_u64() {
+                s.candidates = v.min(1000) as usize;
+            }
+            if let Some(v) = body["search_ms"].as_u64() {
+                s.search_ms = v;
+            }
+            if let Some(v) = body["answer_passages"].as_u64() {
+                s.answer_passages = v.min(1000) as usize;
+            }
+            if let Some(v) = body["answer_around"].as_u64() {
+                s.answer_around = v.min(1000) as usize;
+            }
             if let Some(v) = ids(&body["search_models"]) {
                 s.search_models = v;
             }
@@ -423,7 +435,7 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
                 }
                 None => {}
             }
-            Some(Cmd::Settings(s))
+            Some(Cmd::Settings(s.clamped()))
         }
         _ => return Reply::error(404, "Not found."),
     };

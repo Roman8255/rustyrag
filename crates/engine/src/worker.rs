@@ -22,18 +22,10 @@ const BATCH: usize = 16;
 
 /// Passages the sorting model reads between two looks at the progress bar.
 const SORT_STEP: usize = 8;
-/// How many found passages an answer is written from, and how many sentences around the closest
-/// one the model reads of a long passage.
-const ANSWER_PASSAGES: usize = 5;
-const ANSWER_AROUND: usize = 2;
 /// How many of the best passages the sorting model reads a second time, with more around.
 const SECOND_LOOK: usize = 24;
 /// The say of the first pass in the final order, next to the sorting model's 1.
 const FIRST_PASS: f32 = 0.5;
-
-/// How long a search may take up to the end of sorting. What the sorting model has not read by
-/// then keeps its place from the first pass, so a slow computer gets an answer just as soon.
-const SEARCH_BUDGET: Duration = Duration::from_millis(2300);
 
 /// How often the added files are looked at for changes.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
@@ -392,7 +384,7 @@ impl Worker {
                 self.save_settings();
             }
             Cmd::Settings(s) => {
-                self.settings = s;
+                self.settings = s.clamped();
                 self.embedders
                     .retain(|id, _| self.settings.search_models.contains(id));
                 self.errors.clear();
@@ -797,7 +789,9 @@ impl Worker {
                 &vectors,
                 &mut hits,
                 (parts - 4.0) / parts,
-                started + SEARCH_BUDGET,
+                // what is not read by then keeps its place from the first pass, so a slow
+                // computer gets an answer just as soon
+                started + Duration::from_millis(self.settings.search_ms),
             ) {
                 // the merged order still stands
                 eprintln!("could not sort the results: {e}");
@@ -1021,13 +1015,14 @@ impl Worker {
             let v = lock(&self.view);
             (v.search.query.clone(), v.search.hits.clone())
         };
+        let around = self.settings.answer_around;
         // only the best few, and of long ones only the neighbourhood of the closest sentence:
         // reading is what takes the time, and less to read also means less to mix up
         let hits: Vec<Hit> = hits
             .into_iter()
-            .take(ANSWER_PASSAGES)
+            .take(self.settings.answer_passages)
             .map(|mut h| {
-                h.text = rustyrag_store::around(&h.text, &h.focus, ANSWER_AROUND);
+                h.text = rustyrag_store::around(&h.text, &h.focus, around);
                 h
             })
             .collect();

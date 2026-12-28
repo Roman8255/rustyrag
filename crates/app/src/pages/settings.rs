@@ -1,19 +1,35 @@
-//! Language, look, what a search uses, and where everything is kept.
+//! Settings in four parts: searching, models, look and data.
 use super::{Confirm, Request, UiState};
 use crate::theme::pal;
 use crate::widgets::{self, Kind};
-use rustyrag_core::{ModelKind, Settings};
+use rustyrag_core::{
+    ModelKind, Settings, ANSWER_AROUND_RANGE, ANSWER_PASSAGES_RANGE, CANDIDATES_RANGE,
+    RESULTS_RANGE, SEARCH_MS_RANGE,
+};
 use rustyrag_engine::{Cmd, View};
 
-const RESULTS: [usize; 4] = [5, 8, 12, 20];
-const THOROUGH: [usize; 3] = [40, 80, 120];
+const TABS: [&str; 4] = ["Searching", "Models", "Appearance", "Data"];
+const PRESET_NAMES: [&str; 3] = ["Quick", "Balanced", "Thorough"];
 
 pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
-    let p = pal(ui);
     let s = &view.settings;
     let mut new = s.clone();
     widgets::title(ui, "Settings");
+    let tabs: Vec<String> = TABS.iter().map(|n| crate::i18n::tr(n)).collect();
+    st.settings_tab = st.settings_tab.min(TABS.len() - 1);
+    widgets::seg(ui, "settings_tab", &mut st.settings_tab, &tabs);
+    match st.settings_tab {
+        0 => searching(ui, view, st, &mut new),
+        1 => models(ui, view, st, &mut new, out),
+        2 => look(ui, st, s, &mut new),
+        _ => data(ui, view, st, out),
+    }
+    if new != *s {
+        out.push(Cmd::Settings(new));
+    }
+}
 
+fn look(ui: &mut egui::Ui, st: &mut UiState, s: &Settings, new: &mut Settings) {
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Language");
         // every language is named in itself
@@ -40,21 +56,10 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
             st.theme_picked = true;
         }
     });
+}
 
-    widgets::card(ui, |ui| {
-        widgets::heading(ui, "Results shown for one search");
-        let names: Vec<String> = RESULTS.iter().map(|n| n.to_string()).collect();
-        let mut i = RESULTS
-            .iter()
-            .position(|n| *n == s.results)
-            .unwrap_or(usize::MAX);
-        if widgets::seg(ui, "results", &mut i, &names) {
-            new.results = RESULTS[i];
-        }
-    });
-
-    models(ui, view, st, &mut new, out);
-    sorting(ui, view, &mut new);
+fn data(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>) {
+    let p = pal(ui);
     widgets::card(ui, |ui| {
         widgets::heading(ui, "Where your data is kept");
         widgets::muted(ui, "Copies of your documents, the search index and the models are all in this folder on your computer.");
@@ -92,10 +97,6 @@ pub fn show(ui: &mut egui::Ui, view: &View, st: &mut UiState, out: &mut Vec<Cmd>
             out.push(Cmd::Reindex);
         }
     });
-
-    if new != *s {
-        out.push(Cmd::Settings(new));
-    }
 }
 
 /// Every model: whether it is on this computer, and the button that fits.
@@ -167,32 +168,178 @@ fn models(
     }
 }
 
-/// How much the sorting model reads: more finds more, and takes longer.
-fn sorting(ui: &mut egui::Ui, view: &View, new: &mut Settings) {
-    if !new.rerank
-        || !view
-            .models
+/// The numbers behind a search and an answer, each between "faster" and "better".
+fn searching(ui: &mut egui::Ui, view: &View, st: &mut UiState, new: &mut Settings) {
+    let has = |kind| {
+        view.models
             .iter()
-            .any(|m| m.installed && m.info.kind == ModelKind::Rerank)
-    {
-        return;
-    }
+            .any(|m| m.installed && m.info.kind == kind)
+    };
     widgets::card(ui, |ui| {
-        widgets::heading(ui, "How carefully to search");
+        widgets::heading(ui, "Way of searching");
         widgets::muted(
             ui,
-            "A more careful search reads more passages and takes longer.",
+            "Sets the sliders below. You can still move each of them.",
         );
-        let names: Vec<String> = ["Fast", "Normal", "Careful"]
-            .iter()
-            .map(|n| crate::i18n::tr(n))
-            .collect();
-        let mut i = THOROUGH
-            .iter()
-            .position(|n| *n == new.candidates)
-            .unwrap_or(usize::MAX);
-        if widgets::seg(ui, "candidates", &mut i, &names) {
-            new.candidates = THOROUGH[i];
+        let now = new.preset();
+        let mut pick = now;
+        egui::ComboBox::from_id_salt("preset")
+            .width(260.0)
+            .selected_text(crate::i18n::tr(now.map_or("My own", |i| PRESET_NAMES[i])))
+            .show_ui(ui, |ui| {
+                for (i, name) in PRESET_NAMES.iter().enumerate() {
+                    ui.selectable_value(&mut pick, Some(i), crate::i18n::tr(name));
+                }
+            });
+        if let (true, Some(i)) = (pick != now, pick) {
+            new.set_preset(i);
         }
     });
+
+    widgets::card(ui, |ui| {
+        widgets::heading(ui, "Searching");
+        if new.rerank && has(ModelKind::Rerank) {
+            new.candidates = slide(
+                ui,
+                st,
+                Slide {
+                    key: "candidates",
+                    title: "Passages read again for a better order",
+                    value: new.candidates as f64,
+                    range: (CANDIDATES_RANGE.0 as f64, CANDIDATES_RANGE.1 as f64),
+                    step: 10.0,
+                    ends: ("Faster search", "More accurate search"),
+                    seconds: false,
+                },
+            ) as usize;
+            new.search_ms = (slide(
+                ui,
+                st,
+                Slide {
+                    key: "search_ms",
+                    title: "Longest time for one search",
+                    value: new.search_ms as f64 / 1000.0,
+                    range: (
+                        SEARCH_MS_RANGE.0 as f64 / 1000.0,
+                        SEARCH_MS_RANGE.1 as f64 / 1000.0,
+                    ),
+                    step: 0.1,
+                    ends: ("Faster search", "More time to read"),
+                    seconds: true,
+                },
+            ) * 1000.0)
+                .round() as u64;
+        } else {
+            widgets::muted(
+                ui,
+                "For a more accurate order, download and switch on the sorting model in the Models part.",
+            );
+        }
+        new.results = slide(
+            ui,
+            st,
+            Slide {
+                key: "results",
+                title: "Results shown for one search",
+                value: new.results as f64,
+                range: (RESULTS_RANGE.0 as f64, RESULTS_RANGE.1 as f64),
+                step: 1.0,
+                ends: ("Shorter list", "More finds"),
+                seconds: false,
+            },
+        ) as usize;
+    });
+
+    widgets::card(ui, |ui| {
+        widgets::heading(ui, "Written answers");
+        if !has(ModelKind::Answer) {
+            widgets::muted(ui, "Download an answering model in the Models part first.");
+            return;
+        }
+        new.answer_passages = slide(
+            ui,
+            st,
+            Slide {
+                key: "answer_passages",
+                title: "Passages the answer is written from",
+                value: new.answer_passages as f64,
+                range: (
+                    ANSWER_PASSAGES_RANGE.0 as f64,
+                    ANSWER_PASSAGES_RANGE.1 as f64,
+                ),
+                step: 1.0,
+                ends: ("Faster answer", "More complete answer"),
+                seconds: false,
+            },
+        ) as usize;
+        new.answer_around = slide(
+            ui,
+            st,
+            Slide {
+                key: "answer_around",
+                title: "Sentences read around the found one",
+                value: new.answer_around as f64,
+                range: (ANSWER_AROUND_RANGE.0 as f64, ANSWER_AROUND_RANGE.1 as f64),
+                step: 1.0,
+                ends: ("Faster answer", "More context"),
+                seconds: false,
+            },
+        ) as usize;
+    });
+}
+
+struct Slide {
+    key: &'static str,
+    title: &'static str,
+    value: f64,
+    range: (f64, f64),
+    step: f64,
+    /// What moving to the left and to the right gives.
+    ends: (&'static str, &'static str),
+    seconds: bool,
+}
+
+/// A slider with its two ends explained. Gives the old value until it is let go.
+fn slide(ui: &mut egui::Ui, st: &mut UiState, s: Slide) -> f64 {
+    let p = pal(ui);
+    ui.add_space(8.0);
+    ui.label(widgets::raw(crate::i18n::tr(s.title), 14.5, p.ink).strong());
+    let mut v = match st.dragged {
+        Some((key, v)) if key == s.key => v,
+        _ => s.value,
+    };
+    let width = (ui.available_width() - 80.0).max(160.0);
+    let mut slider = egui::Slider::new(&mut v, s.range.0..=s.range.1)
+        .step_by(s.step)
+        .trailing_fill(true)
+        // a number saved by hand stays as it is until the slider is moved
+        .clamping(egui::SliderClamping::Never);
+    slider = if s.seconds {
+        slider.suffix(" s").fixed_decimals(1)
+    } else {
+        slider.fixed_decimals(0)
+    };
+    let r = ui
+        .scope(|ui| {
+            ui.spacing_mut().slider_width = width;
+            ui.add(slider)
+        })
+        .inner;
+    ui.horizontal(|ui| {
+        ui.set_width(width);
+        ui.label(widgets::raw(crate::i18n::tr(s.ends.0), 12.5, p.ink2));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(widgets::raw(crate::i18n::tr(s.ends.1), 12.5, p.ink2));
+        });
+    });
+    if r.dragged() {
+        st.dragged = Some((s.key, v));
+        return s.value;
+    }
+    let held = st.dragged.take_if(|d| d.0 == s.key).is_some();
+    if held || r.changed() {
+        v
+    } else {
+        s.value
+    }
 }

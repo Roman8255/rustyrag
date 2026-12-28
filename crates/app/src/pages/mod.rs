@@ -106,6 +106,10 @@ pub struct UiState {
     pub typed_at: Option<f64>,
     /// The search box took the keyboard since the page was opened.
     pub search_focused: bool,
+    /// Which part of Settings is open.
+    pub settings_tab: usize,
+    /// The slider being dragged and where it stands; it counts once it is let go.
+    pub dragged: Option<(&'static str, f64)>,
     /// When the numbers of the Analytics page were last asked for.
     pub stats_asked: Option<f64>,
 }

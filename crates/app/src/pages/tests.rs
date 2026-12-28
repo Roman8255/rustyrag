@@ -299,6 +299,18 @@ fn every_page_draws_and_speaks_slovak() {
                     assert!(st.requests.is_empty());
                 }
             }
+            for settings_tab in 0..4 {
+                let mut st = UiState {
+                    page: Page::Settings,
+                    settings_tab,
+                    ..Default::default()
+                };
+                let (out, _) = draw(&view, &mut st, [900.0, 620.0], false);
+                assert!(
+                    out.is_empty(),
+                    "{name} settings {settings_tab} sent {out:?}"
+                );
+            }
             let mut st = UiState {
                 problem: Some("The file could not be opened."),
                 confirm: Some(Confirm::Document(1, "a.pdf".into())),
@@ -583,6 +595,7 @@ fn settings_offer_every_model_and_tidying_up() {
     w.st.page = Page::Settings;
     w.height = 3000.0;
     w.frame(vec![]);
+    w.click("Data");
     let out = w.click("Forget recent searches");
     assert!(matches!(&out[..], [Cmd::ForgetHistory]), "{out:?}");
     let out = w.click("Prepare all documents again");

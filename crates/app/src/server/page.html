@@ -73,12 +73,37 @@
   <section id="settings" hidden>
     <h1 data-t="settings"></h1>
     <div class="card">
-      <label><span data-t="theme"></span>
-        <select id="theme"><option value="0" data-t="system"></option><option value="1" data-t="light"></option><option value="2" data-t="dark"></option></select></label>
-      <label><span data-t="results"></span>
-        <select id="results"><option>4</option><option>8</option><option>12</option><option>20</option></select></label>
+      <h2 data-t="search"></h2>
+      <label><span data-t="way"></span>
+        <select id="preset"><option value="0" data-t="quick"></option><option value="1" data-t="balanced"></option><option value="2" data-t="thorough"></option><option value="" data-t="own"></option></select></label>
+      <div class="slide"><p><strong data-t="candidates"></strong> <span id="candidates-value" class="muted"></span></p>
+        <input type="range" id="candidates" min="20" max="200" step="10">
+        <p class="ends muted"><span data-t="faster"></span><span data-t="accurate"></span></p></div>
+      <div class="slide"><p><strong data-t="search_time"></strong> <span id="search_ms-value" class="muted"></span></p>
+        <input type="range" id="search_ms" min="1000" max="10000" step="100">
+        <p class="ends muted"><span data-t="faster"></span><span data-t="more_time"></span></p></div>
+      <div class="slide"><p><strong data-t="results"></strong> <span id="results-value" class="muted"></span></p>
+        <input type="range" id="results" min="3" max="30" step="1">
+        <p class="ends muted"><span data-t="shorter"></span><span data-t="more_finds"></span></p></div>
+    </div>
+    <div class="card">
+      <h2 data-t="answers"></h2>
+      <div class="slide"><p><strong data-t="passages"></strong> <span id="answer_passages-value" class="muted"></span></p>
+        <input type="range" id="answer_passages" min="1" max="10" step="1">
+        <p class="ends muted"><span data-t="faster_answer"></span><span data-t="complete"></span></p></div>
+      <div class="slide"><p><strong data-t="around"></strong> <span id="answer_around-value" class="muted"></span></p>
+        <input type="range" id="answer_around" min="0" max="6" step="1">
+        <p class="ends muted"><span data-t="faster_answer"></span><span data-t="context"></span></p></div>
+    </div>
+    <div class="card">
+      <h2 data-t="models"></h2>
       <label><span data-t="answer_model"></span><select id="answer-model"></select></label>
       <div><span data-t="search_models"></span><div id="search-models"></div></div>
+    </div>
+    <div class="card">
+      <h2 data-t="theme"></h2>
+      <label><span data-t="theme"></span>
+        <select id="theme"><option value="0" data-t="system"></option><option value="1" data-t="light"></option><option value="2" data-t="dark"></option></select></label>
     </div>
   </section>
 </main>
