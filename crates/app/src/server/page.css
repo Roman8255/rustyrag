@@ -143,3 +143,22 @@ span.bad, .dot.bad { background: var(--bad); }
   .best.first .sentence { font-size: 18px; }
   .sentence { margin-bottom: 4px; }
 }
+
+/* one document: what you can do with it stays at the top while its text moves under it */
+#doc-head { position: sticky; top: 0; z-index: 4; background: var(--canvas); padding-bottom: 8px; }
+#doc-head h1 { margin: 12px 0 8px; overflow-wrap: anywhere; }
+#doc-form { margin-top: 10px; }
+#doc-query { flex: 1; min-width: 0; padding: 10px 14px; background: var(--surface); }
+#doc-finds { max-height: 24vh; overflow: auto; }
+#doc-finds .find { display: block; width: 100%; text-align: left; margin-top: 6px; }
+.button { display: inline-block; text-decoration: none; color: inherit; border: 1px solid var(--border); border-radius: 8px; background: var(--subtle); padding: 7px 14px; }
+.button:hover { background: var(--hover); }
+[data-tab].on { background: var(--selected); border-color: var(--blue); color: var(--blue); }
+.passage { background: var(--blue-soft); }
+.found { background: var(--warn-soft); }
+.sheet { display: block; width: 100%; height: auto; background: #fff; margin: 0 0 12px; border: 1px solid var(--border); }
+#doc-body img:not(.sheet) { max-width: 100%; }
+.wide { overflow-x: auto; }
+.wide table { border-collapse: collapse; }
+.wide td { border: 1px solid var(--border); padding: 4px 8px; vertical-align: top; }
+#document mark { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); }

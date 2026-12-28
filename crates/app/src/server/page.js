@@ -3,6 +3,7 @@
 
 const TEXT = {
   sk: {
+    back: 'Späť na výsledky', download_file: 'Stiahnuť súbor', open_doc: 'Otvoriť súbor', full_text: 'Celý text', preview_tab: 'Náhľad', find_here: 'Hľadajte v tomto dokumente', opening: 'Otváram dokument…', simple_look: 'Zjednodušený náhľad. Presne tak, ako vyzerá, ho ukáže stiahnutý súbor.',
     analytics: 'Prehľad',
     stats_counting: 'Počítam…',
     this_is_it: 'Toto je ono',
@@ -135,6 +136,7 @@ const TEXT = {
     stats_written: 'Answers: written',
     stats_through: 'Through searches in all: {}. Written answers: {}.',
     local: 'Everything stays on this computer.', search: 'Search', documents: 'Documents', models: 'Models', settings: 'Settings',
+    back: 'Back to the results', download_file: 'Download the file', open_doc: 'Open file', full_text: 'Full text', preview_tab: 'Preview', find_here: 'Search in this document', opening: 'Opening the document…', simple_look: 'A simplified look. The downloaded file shows exactly how it looks.',
     ask_here: 'Type here what you want to find: a word or a whole sentence', search_by: 'Search by:', everything: 'everything', show: 'Show:', found_count: 'Found:', closest: 'The closest I found', doubt: 'I found nothing that really answers', did_you_mean: 'Did you mean one of these?', try_other: 'Try fewer or different words, or check that the document is in your library.', words: 'exact words', searching: 'Searching…',
     nothing: 'Nothing found. Try other words.', partial: 'Some models are still preparing documents, results may be incomplete: ',
     best_title: 'This is what your documents say', show_in_text: 'Show in the passage', not_in_documents: 'I did not find the answer in your documents. Look at the closest passages below, or ask in other words.', answer: 'Answer', ask: 'Write an answer', stop: 'Stop', page: 'page', found: 'found by',
@@ -320,6 +322,7 @@ function drawSearch() {
     by.append(el('span', t('found'), 'muted'), ...h.found_by.map((id) => el('span', modelName(id), 'badge')));
     const right = !!marked && marked.chunk === h.chunk_id;
     const say = el('div', null, 'row');
+    say.append(button(t('open_doc'), () => openDocument(h)));
     say.append(button(t('this_is_it'), () => mark(h.chunk_id), right ? 'primary' : null));
     if (right) say.append(el('span', t('noted'), 'muted'));
     card.append(head, passage(h), by, say);
@@ -463,6 +466,7 @@ function draw() {
   drawDocuments();
   drawModels();
   drawStats();
+  if (changed('document', [doc.id, view.public])) drawDocument();
 }
 
 let timer;
@@ -513,7 +517,7 @@ async function upload(files) {
 
 function show(page) {
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== page;
-  for (const b of document.querySelectorAll('nav [data-page]')) b.classList.toggle('on', b.dataset.page === page);
+  for (const b of document.querySelectorAll('nav [data-page]')) b.classList.toggle('on', b.dataset.page === (page === 'document' ? 'search' : page));
   lookAtStats();
 }
 

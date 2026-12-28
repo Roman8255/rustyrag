@@ -2,6 +2,7 @@
 //!
 //! Listens on this computer only, unless a password is set. No window code.
 
+mod document;
 mod guard;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ const WORKERS: usize = 8;
 const PAGE: &str = include_str!("page.html");
 const SCRIPT: &str = include_str!("page.js");
 const STATS: &str = include_str!("stats.js");
+const DOCUMENT: &str = include_str!("document.js");
 const STYLE: &str = include_str!("page.css");
 const ICON: &[u8] = include_bytes!("../../../../assets/icon.png");
 const SLOVAK: &str = include_str!("../../../../lang/sk.txt");
@@ -43,6 +45,8 @@ struct App {
     /// Uploads stop when the library takes this much disk.
     max_library: Option<u64>,
     dir: PathBuf,
+    /// One page of a PDF is drawn at a time, however many ask.
+    drawing: std::sync::Mutex<()>,
 }
 
 struct Config {
@@ -146,6 +150,7 @@ fn open(
         public: config.public,
         max_library: config.max_library,
         dir,
+        drawing: Default::default(),
     };
     Ok((server, app))
 }
@@ -171,6 +176,8 @@ struct Reply {
     status: u16,
     kind: &'static str,
     body: Vec<u8>,
+    /// Save it under this name instead of showing it.
+    save_as: Option<String>,
 }
 
 impl Reply {
@@ -179,6 +186,7 @@ impl Reply {
             status,
             kind,
             body: body.into(),
+            save_as: None,
         }
     }
     fn json(status: u16, v: &Value) -> Reply {
@@ -213,6 +221,12 @@ fn handle(app: &App, mut request: Request) {
         ("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
     ] {
         if let Ok(h) = Header::from_bytes(name.as_bytes(), value.as_bytes()) {
+            response.add_header(h);
+        }
+    }
+    if let Some(name) = &reply.save_as {
+        let value = document::attachment(name);
+        if let Ok(h) = Header::from_bytes(&b"Content-Disposition"[..], value.as_bytes()) {
             response.add_header(h);
         }
     }
@@ -258,6 +272,7 @@ fn route(app: &App, request: &mut Request) -> Reply {
             "/" => Reply::new(200, "text/html; charset=utf-8", PAGE),
             "/page.js" => Reply::new(200, "text/javascript; charset=utf-8", SCRIPT),
             "/stats.js" => Reply::new(200, "text/javascript; charset=utf-8", STATS),
+            "/document.js" => Reply::new(200, "text/javascript; charset=utf-8", DOCUMENT),
             "/api/stats" => {
                 // counted on request only; this answers with the last count, the page asks again
                 app.engine.send(Cmd::LoadStats);
@@ -271,6 +286,10 @@ fn route(app: &App, request: &mut Request) -> Reply {
                 Reply::json(200, &view)
             }
             "/api/lang" => Reply::json(200, &slovak()),
+            "/api/doc" => document::text(app, query),
+            "/api/preview" => document::preview(app, query),
+            "/api/page" => document::page(app, query),
+            "/api/file" => document::file(app, query),
             _ => Reply::error(404, "Not found."),
         },
         Method::Post => {
@@ -360,6 +379,9 @@ fn command(app: &App, path: &str, body: &Value) -> Reply {
                 .collect::<Vec<_>>()
         })
     };
+    if path == "/api/find" {
+        return document::find(app, body);
+    }
     let cmd = match path {
         "/api/search" => body["query"]
             .as_str()

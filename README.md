@@ -41,6 +41,8 @@ The models picture shows the real list of downloadable models.
 - **Search by meaning**, after you download a model. You can switch on several models at once; their result lists and
   the word search are combined, and each result says which of them found it. Filter buttons above the results switch
   each one on and off.
+- **The whole document** opens from a found passage: its text with that place marked, or a preview (PDF pages as they
+  are; Word, tables and text simplified). You can search inside that one file, open it or show it in its folder.
 - **Written answers**, optional, from the passages found only, with numbered sources.
 - **Plain words.** A file that cannot be read is listed with the reason and what to do about it.
 - **Light and dark theme**, Slovak and English.
@@ -87,7 +89,7 @@ make bundle-macos     # dist/RustyRag.app, signed ad hoc unless SIGN_IDENTITY is
 
 1. **Add documents.** Drag them into the window, or use *Vybrať súbory* / *Vybrať priečinok* (Choose files / folder).
 2. **Wait a moment.** The *Dokumenty* page shows the progress. Word search works as soon as a file has been read.
-3. **Search.** Type a few words or a question and press Enter. *Otvoriť súbor* opens the file.
+3. **Search.** Type a few words or a question and press Enter. *Otvoriť súbor* opens the document at that place.
 
 For search by meaning and written answers, open the *Modely* page and press *Stiahnuť* (Download) once.
 

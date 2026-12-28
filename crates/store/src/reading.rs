@@ -75,7 +75,14 @@ fn repeated(before: &str, next: &str) -> usize {
     longest
         .into_iter()
         .rev()
-        .find(|&n| n >= SURE && n < next.len() && before.ends_with(&next[..n]))
+        .find(|&n| {
+            n < next.len()
+                && before.ends_with(&next[..n])
+                // a short repeat counts when it is a whole line, such as a heading
+                && (n >= SURE
+                    || (next[n..].starts_with('\n')
+                        && before[..before.len() - n].ends_with('\n')))
+        })
         .unwrap_or(0)
 }
 
@@ -105,5 +112,8 @@ mod tests {
             "Druhá veta o kaucii. Tretia veta."
         );
         assert_eq!(out[1].text, "Na druhej strane.");
+        add(&mut out, 5, Some(3), None, "Text.\nZáver");
+        add(&mut out, 6, Some(3), None, "Záver\nPosledná veta.");
+        assert_eq!(out[2].text, "Text.\nZáver\nPosledná veta.");
     }
 }

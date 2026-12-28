@@ -50,6 +50,22 @@
     <div id="missing" class="row" hidden><button type="button" id="not-here" data-t="not_here"></button><span id="not-here-noted" class="muted" data-t="noted"></span></div>
   </section>
 
+  <section id="document" hidden>
+    <div id="doc-head">
+      <div class="row">
+        <button type="button" id="doc-back" data-t="back"></button>
+        <a id="doc-file" class="button" download data-t="download_file"></a>
+      </div>
+      <h1 id="doc-name"></h1>
+      <div id="doc-tools">
+        <div class="row"><button type="button" data-tab="text" data-t="full_text"></button><button type="button" data-tab="preview" data-t="preview_tab"></button></div>
+        <form id="doc-form"><input id="doc-query" type="search" autocomplete="off" data-placeholder="find_here"></form>
+        <div id="doc-finds"></div>
+      </div>
+    </div>
+    <div id="doc-body"></div>
+  </section>
+
   <section id="documents" hidden>
     <h1 data-t="documents"></h1>
     <div id="drop" class="drop">
@@ -115,5 +131,6 @@
 </main>
 <script src="/stats.js"></script>
 <script src="/page.js"></script>
+<script src="/document.js"></script>
 </body>
 </html>

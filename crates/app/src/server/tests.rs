@@ -364,6 +364,7 @@ fn page_never_writes_document_text_as_markup() {
     ] {
         assert!(!SCRIPT.contains(forbidden), "{forbidden}");
         assert!(!STATS.contains(forbidden), "{forbidden}");
+        assert!(!DOCUMENT.contains(forbidden), "{forbidden}");
     }
     assert!(!PAGE.contains("http://") && !PAGE.contains("https://") && !STYLE.contains("url("));
 }
@@ -419,4 +420,48 @@ fn a_public_page_keeps_its_models_settings_and_disk() {
     }
     let (status, _) = r.send("POST", "/api/upload?name=a.txt", &ours, b"hello");
     assert_eq!(status, 413);
+    // strangers may read what they found, not carry files away
+    assert_eq!(r.get("/api/file?id=1", &[]).0, 403);
+}
+
+#[test]
+fn one_document_is_read_searched_and_downloaded_over_the_web() {
+    let s = start("document", None);
+    s.post(
+        "/api/upload?name=zmluva.txt",
+        "Nájomné je 650 EUR mesačne.".as_bytes(),
+    );
+    wait("the document", || {
+        s.view()["documents"][0]["status"] == "Ready"
+    });
+    let id = s.view()["documents"][0]["id"].as_i64().unwrap();
+    let json = |text: String| -> Value { serde_json::from_str(&text).unwrap() };
+
+    let (status, body) = s.get(&format!("/api/doc?id={id}"), &[]);
+    assert_eq!(status, 200);
+    let body = json(body);
+    let block = &body["blocks"][0];
+    assert!(block["text"].as_str().unwrap().contains("650 EUR"));
+    // counted in the browser's letters, not in bytes
+    let letters = block["text"].as_str().unwrap().encode_utf16().count() as u64;
+    assert_eq!(block["passages"][0]["to"].as_u64().unwrap(), letters);
+
+    let ask = format!("{{\"doc\":{id},\"query\":\"nájomné\"}}");
+    let (status, body) = s.post("/api/find", ask.as_bytes());
+    assert_eq!(status, 200);
+    assert_eq!(json(body)["hits"][0]["doc_id"], id);
+    // neither is seen by other visitors, nor counted as a search
+    assert_eq!(s.view()["search"]["query"], "");
+
+    let (status, body) = s.get(&format!("/api/preview?id={id}"), &[]);
+    assert_eq!(status, 200);
+    assert!(json(body)["pieces"][0]["text"].is_string());
+
+    assert_eq!(
+        s.get(&format!("/api/file?id={id}"), &[]),
+        (200, "Nájomné je 650 EUR mesačne.".to_string())
+    );
+    for missing in ["/api/doc?id=999", "/api/file?id=999", "/api/file?id=../x"] {
+        assert_eq!(s.get(missing, &[]).0, 404, "{missing}");
+    }
 }

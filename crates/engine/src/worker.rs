@@ -367,6 +367,26 @@ impl Worker {
                 models,
                 words,
             } => self.find_in(doc, query, models, words),
+            Cmd::FileOf { doc, reply } => {
+                if let Some(file) = self.file_of(doc) {
+                    let _ = reply.send(file);
+                }
+            }
+            Cmd::ReadFor { doc, reply } => {
+                if let Some(reading) = self.reading(doc) {
+                    let _ = reply.send(reading);
+                }
+            }
+            Cmd::FindFor {
+                doc,
+                query,
+                models,
+                words,
+                reply,
+            } => {
+                let hits = self.hits_in(doc, query.trim(), models, words);
+                let _ = reply.send(hits);
+            }
             Cmd::StopAnswer => {
                 self.answering.fetch_add(1, Ordering::SeqCst);
                 if let Some(a) = lock(&self.view).search.answer.as_mut() {
@@ -889,20 +909,26 @@ impl Worker {
         }
     }
 
-    fn open_document(&mut self, doc: i64) {
-        let Some(copy) = self.document(doc).map(|d| d.path) else {
-            return;
-        };
+    /// The user's own file, or the library's copy when that one is gone.
+    fn file_of(&self, doc: i64) -> Option<PathBuf> {
+        let copy = self.document(doc)?.path;
         let origin = self.store.origin(doc).ok().flatten();
+        Some(origin.filter(|p| p.is_file()).unwrap_or(copy))
+    }
+
+    fn reading(&mut self, doc: i64) -> Option<Reading> {
+        let file = self.file_of(doc)?;
         let blocks = self.store.blocks(doc).unwrap_or_else(|e| {
             eprintln!("could not read the document: {e}");
             self.notice("The document could not be opened.");
             Vec::new()
         });
-        let reading = Reading {
-            doc,
-            file: origin.filter(|p| p.is_file()).unwrap_or(copy),
-            blocks,
+        Some(Reading { doc, file, blocks })
+    }
+
+    fn open_document(&mut self, doc: i64) {
+        let Some(reading) = self.reading(doc) else {
+            return;
         };
         let mut v = lock(&self.view);
         v.reading = Some(Arc::new(reading));
@@ -910,13 +936,16 @@ impl Worker {
     }
 
     /// Not remembered, not counted, and the results of the main search stay as they are.
+    fn hits_in(&mut self, doc: i64, query: &str, models: Vec<String>, words: bool) -> Vec<Hit> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+        self.find(query, models, words, true, Some(doc)).hits
+    }
+
     fn find_in(&mut self, doc: i64, query: String, models: Vec<String>, words: bool) {
         let query = query.trim().to_string();
-        let hits = if query.is_empty() {
-            Vec::new()
-        } else {
-            self.find(&query, models, words, true, Some(doc)).hits
-        };
+        let hits = self.hits_in(doc, &query, models, words);
         lock(&self.view).found = Some(Arc::new(Found { doc, query, hits }));
     }
 

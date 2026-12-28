@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -39,6 +39,23 @@ pub enum Cmd {
         query: String,
         models: Vec<String>,
         words: bool,
+    },
+    /// The same three for a caller that must not share what it looks at through [`View`]: the web
+    /// page, where every visitor reads their own document. A document that is not there drops `reply`.
+    FileOf {
+        doc: i64,
+        reply: SyncSender<PathBuf>,
+    },
+    ReadFor {
+        doc: i64,
+        reply: SyncSender<Reading>,
+    },
+    FindFor {
+        doc: i64,
+        query: String,
+        models: Vec<String>,
+        words: bool,
+        reply: SyncSender<Vec<Hit>>,
     },
     ForgetHistory,
     /// Count everything for [`View::stats`].

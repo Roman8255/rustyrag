@@ -78,6 +78,10 @@ answer can still be wrong.
 `127.0.0.1:4280` unless told otherwise. Protections are listed in [SECURITY.md](../SECURITY.md). The page has its own
 texts in `crates/app/src/server/page.js`; messages coming from the engine are translated with `lang/sk.txt`.
 
+One document is asked for by its number (`/api/doc`, `/api/preview`, `/api/page`, `/api/find`, `/api/file`); the
+answers go to that visitor only and are not part of `View`. PDF pages are drawn here (`hayro`) and sent as pictures.
+A public page shows text and previews but does not let the file be downloaded.
+
 ## Features
 
 | Cargo feature of `rustyrag` | Effect |
